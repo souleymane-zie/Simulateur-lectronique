@@ -27,6 +27,8 @@ export { LIBRARY_CLASSES };
 
 /** Fonctions de l'API qui « bloquent » et doivent être attendues. */
 const ASYNC_API = ['delay', 'delayMicroseconds', 'pulseIn', '__yield'];
+/** Méthodes de bibliothèques bloquantes : `obj.step(…)` devient `await obj.step(…)`. */
+const ASYNC_METHODS = ['requestTemperatures', 'step', 'runToPosition', 'runToNewPosition'];
 
 const INT_TYPES = [
   'int',
@@ -267,10 +269,18 @@ export function transpile(source: string): TranspileResult {
   // Casts restants (opérande complexe) : on les retire.
   t = t.replace(new RegExp(`\\((${TYPE})\\s*\\*?\\)`, 'g'), '');
 
-  // Objets de bibliothèques : Servo s;  DHT dht(4, DHT22);
+  // Objets de bibliothèques : Servo s;  DHT dht(4, DHT22);  sensors_event_t a, g;
   t = t.replace(
     new RegExp(`\\b(${LIBRARY_CLASSES.join('|')})\\s+(${IDENT})\\s*(?:\\(([^)]*)\\))?\\s*;`, 'g'),
     (_s, cls, name, args) => `let ${name} = new ${cls}(${args ?? ''});`,
+  );
+  t = t.replace(
+    new RegExp(`\\b(${LIBRARY_CLASSES.join('|')})\\s+(${IDENT}(?:\\s*,\\s*${IDENT})+)\\s*;`, 'g'),
+    (_s, cls, names: string) =>
+      `let ${names
+        .split(',')
+        .map((n) => `${n.trim()} = new ${cls}()`)
+        .join(', ')};`,
   );
 
   // Définitions de fonctions.
@@ -323,6 +333,11 @@ export function transpile(source: string): TranspileResult {
       'await $1(',
     );
   }
+
+  t = t.replace(
+    new RegExp(`(?<![.\\w])((?:${IDENT}\\s*\\.\\s*)+)(${ASYNC_METHODS.join('|')})\\s*\\(`, 'g'),
+    'await $1$2(',
+  );
 
   t = insertLoopYields(t);
 

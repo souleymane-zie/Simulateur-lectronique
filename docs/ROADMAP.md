@@ -62,9 +62,9 @@ Suivre `docs/ADDING_A_PART.md` ; chaque composant avec un exemple et un test.
 - [ ] **P12 (M) Clavier matriciel 4×4** (`Keypad`) — nécessite une simulation des
       connexions ligne/colonne (interrupteurs dans `stamp`).
 - [ ] **P13 (S) Capteur de température analogique (LM35 / thermistance NTC)**.
-- [ ] **P14 (M) Capteur DS18B20** (OneWire + DallasTemperature).
-- [ ] **P15 (M) Moteur pas à pas 28BYJ-48 + ULN2003** (`Stepper`, `AccelStepper`).
-- [ ] **P16 (M) Accéléromètre/gyroscope MPU6050** (I2C, `Adafruit_MPU6050`).
+- [x] **P14 (M) Capteur DS18B20** (OneWire + DallasTemperature).
+- [x] **P15 (M) Moteur pas à pas 28BYJ-48 + ULN2003** (`Stepper`, `AccelStepper`).
+- [x] **P16 (M) Accéléromètre/gyroscope MPU6050** (I2C, `Adafruit_MPU6050`).
 - [ ] **P17 (S) Capteur de pluie / niveau d'eau** (analogique + DOUT), **capteur de flamme**.
 - [ ] **P18 (M) Lecteur RFID RC522** (SPI) — nécessite un bus SPI.
 - [ ] **P19 (M) Écran TFT ILI9341** (SPI, `Adafruit_ILI9341`).

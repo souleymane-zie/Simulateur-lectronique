@@ -17,6 +17,9 @@ import ultrasonicParking from './ultrasonic-parking';
 import pirLight from './pir-light';
 import smartIrrigation from './smart-irrigation';
 import gasAlarm from './gas-alarm';
+import ds18b20Thermometer from './ds18b20-thermometer';
+import stepperMotor from './stepper-motor';
+import mpu6050Level from './mpu6050-level';
 
 export type { Example } from './helpers';
 
@@ -40,4 +43,7 @@ export const examples: Example[] = [
   pirLight,
   smartIrrigation,
   gasAlarm,
+  ds18b20Thermometer,
+  stepperMotor,
+  mpu6050Level,
 ];

@@ -30,7 +30,8 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
 - **Simulation électrique réaliste** : solveur de circuit (loi d'Ohm, diodes), une LED sans
   résistance déclenche un avertissement de surintensité, ponts diviseurs, pull-ups…
 - **Sketchs Arduino** (sous-ensemble du C++) avec les bibliothèques `Servo`, `DHT`, `Wire` (I2C),
-  `Adafruit_SSD1306`/GFX, `LiquidCrystal_I2C`, `TM1637Display`, `Adafruit_NeoPixel`, `Adafruit_BMP280`.
+  `Adafruit_SSD1306`/GFX, `LiquidCrystal_I2C`, `TM1637Display`, `Adafruit_NeoPixel`, `Adafruit_BMP280`,
+  `OneWire` + `DallasTemperature`, `Stepper`, `AccelStepper`, `Adafruit_MPU6050`.
 - **Éditeur visuel** : glisser-déposer, fils colorés avec coudes, rotation, zoom, inspecteur
   de propriétés, contrôles interactifs pendant la simulation (bouton, potentiomètre, capteurs).
 - **Sauvegarde automatique**, import / export JSON.
@@ -60,6 +61,9 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
 | Baromètre BMP280 I2C   | `bmp280`        | curseurs température et pression     |
 | Module relais          | `relay`         | —                                    |
 | Moteur DC + pont en H  | `dc-motor`      | —                                    |
+| Thermomètre DS18B20    | `ds18b20`       | curseur de température               |
+| Pas à pas 28BYJ-48     | `stepper-28byj` | —                                    |
+| MPU6050 (accél./gyro)  | `mpu6050`       | inclinaison, rotation, température   |
 
 ## Exemples prêts à l'emploi
 
@@ -69,7 +73,8 @@ Arc-en-ciel LED RVB (LEDC) · Compteur d'appuis par interruption.
 
 Exemples **IoT** : Station météo sur OLED · Baromètre BMP280 sur LCD I2C · Chronomètre TM1637 ·
 Anneau NeoPixel · Radar de recul HC-SR04 · Éclairage automatique PIR + relais · Arrosage
-automatique (humidité du sol + pompe) · Détecteur de gaz MQ-2.
+automatique (humidité du sol + pompe) · Détecteur de gaz MQ-2 · Thermomètre 1-Wire DS18B20 ·
+Moteur pas à pas 28BYJ-48 · Niveau à bulle MPU6050 + OLED.
 
 ## Documentation
 

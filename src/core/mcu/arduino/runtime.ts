@@ -228,7 +228,12 @@ export class SketchRunner {
       return seed / 0x80000000;
     };
 
-    const libCtx: LibContext = { host, clock, i2c: { sda: 21, scl: 22 } };
+    const libCtx: LibContext = {
+      host,
+      clock,
+      i2c: { sda: 21, scl: 22 },
+      sleep: (ms: number) => self.sleep(ms),
+    };
 
     /** Durée (µs) d'une impulsion sur `pin` : simule l'écho du capteur HC-SR04. */
     const pulseIn = async (pin: number, value: number, timeout = 1_000_000) => {

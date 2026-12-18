@@ -61,7 +61,12 @@ Points d'attention :
 - **Rétroaction** (l'élément stampé dépend d'une tension, ex. relais) : `stamp` reçoit aussi
   `memory` ; dans `read`, mettez `memory` à jour puis appelez `ctx.requestResolve()`.
 - **Conventions de broches** : `VCC`/`GND` pour l'alimentation (`isPowered()` s'en sert), `SDA`/
-  `SCL` pour l'I2C, et une prop `address` (select, ex. `'0x3C'`) pour les modules I2C.
+  `SCL` pour l'I2C, et une prop `address` (select, ex. `'0x3C'`) pour les modules I2C — ou une
+  broche `AD0` déclarée dans `PIN_SELECTED_ADDRESS` (`libs/context.ts`), comme le MPU6050.
+- **Bibliothèque bloquante** (une méthode qui « attend », ex. `step()`) : rendez-la `async`,
+  utilisez `ctx.sleep(ms)` et ajoutez son nom à `ASYNC_METHODS` dans `transpiler.ts`.
+- **Pilotage par les broches** (moteur pas à pas) : la bibliothèque écrit les GPIO et appelle
+  `host.poll()` à chaque pas ; le `read()` du composant déduit le mouvement des tensions.
 
 ## 2. La vue — `src/parts/seven-segment/view.tsx`
 

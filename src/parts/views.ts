@@ -21,6 +21,9 @@ import { Mq2View } from './mq2/view';
 import { Bmp280View } from './bmp280/view';
 import { RelayView } from './relay/view';
 import { DcMotorView } from './dc-motor/view';
+import { Ds18b20View } from './ds18b20/view';
+import { StepperView } from './stepper-28byj/view';
+import { Mpu6050View } from './mpu6050/view';
 
 /** Registre des vues SVG (thread principal). Clés identiques à `models.ts`. */
 export const partViews: Record<string, PartView> = {
@@ -45,4 +48,7 @@ export const partViews: Record<string, PartView> = {
   bmp280: Bmp280View,
   relay: RelayView,
   'dc-motor': DcMotorView,
+  ds18b20: Ds18b20View,
+  'stepper-28byj': StepperView,
+  mpu6050: Mpu6050View,
 };

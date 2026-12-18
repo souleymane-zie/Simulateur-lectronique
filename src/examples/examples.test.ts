@@ -236,4 +236,37 @@ describe('exemples IoT', () => {
     expect(h.serial).toContain('ALERTE');
     await h.stop();
   });
+
+  it('ds18b20-thermometer : lit la température et allume la LED au-dessus de 30 °C', async () => {
+    const h = startProject(byId('ds18b20-thermometer'));
+    await h.runFor(1100);
+    expect(h.serial).toContain('1 capteur(s) DS18B20');
+    expect(h.serial).toContain('Température : 22.00 °C');
+    expect(h.state('esp').builtinLed).toBe(0);
+    h.sim.setInput('temp', 'temperature', 35.3);
+    // La valeur est mémorisée au lancement de la conversion suivante (750 ms en 12 bits).
+    await h.runFor(1800);
+    expect(h.serial).toContain('Température : 35.31 °C');
+    expect(h.state('esp').builtinLed).toBeGreaterThan(0.5);
+    await h.stop();
+  });
+
+  it('stepper-motor : le moteur fait un demi-tour en 2,5 s à 12 tr/min', async () => {
+    const h = startProject(byId('stepper-motor'));
+    await h.runFor(2500);
+    expect(h.state('motor').angle).toBeGreaterThan(177);
+    expect(h.state('motor').angle).toBeLessThan(181);
+    expect(h.serial).toContain('Un tour dans le sens horaire');
+    await h.stop();
+  });
+
+  it('mpu6050-level : calcule l’inclinaison et dessine le niveau', async () => {
+    const h = startProject(byId('mpu6050-level'));
+    h.sim.setInput('imu', 'roll', 20);
+    h.sim.setInput('imu', 'pitch', -10);
+    await h.runFor(300);
+    expect(h.serial).toContain('Roulis : 20.0  Tangage : -10.0');
+    expect(litPixels(h.state('oled').frame)).toBeGreaterThan(150);
+    await h.stop();
+  });
 });

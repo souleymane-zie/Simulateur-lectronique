@@ -21,6 +21,9 @@ import { mq2Model } from './mq2/model';
 import { bmp280Model } from './bmp280/model';
 import { relayModel } from './relay/model';
 import { dcMotorModel } from './dc-motor/model';
+import { ds18b20Model } from './ds18b20/model';
+import { stepper28byjModel } from './stepper-28byj/model';
+import { mpu6050Model } from './mpu6050/model';
 
 /**
  * Registre des modèles (worker-safe). Pour ajouter un composant, ajoutez-le ici
@@ -48,6 +51,9 @@ const list: PartModel<any, any, any, any>[] = [
   bmp280Model,
   relayModel,
   dcMotorModel,
+  ds18b20Model,
+  stepper28byjModel,
+  mpu6050Model,
 ];
 
 export const partModels: Record<string, PartModel> = Object.fromEntries(list.map((m) => [m.type, m]));
