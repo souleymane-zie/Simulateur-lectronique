@@ -1,0 +1,44 @@
+# Journal des décisions (ADR)
+
+Ajoutez une entrée pour chaque décision structurante (nouvelle dépendance, changement
+d'architecture, format…). Format : contexte → décision → conséquences.
+
+## ADR-001 — Pile technique : Vite + React + TypeScript + zustand + Vitest
+
+- **Contexte** : application web 100 % client, interface riche (SVG interactif), tests rapides.
+- **Décision** : Vite (build/dev), React 19, TypeScript strict, zustand (état global simple),
+  Vitest (tests en Node). Pas de framework UI lourd ; CSS simple dans `src/styles.css`.
+- **Conséquences** : démarrage instantané, tests du moteur sans navigateur.
+
+## ADR-002 — Transpilation du sketch plutôt qu'émulation du CPU (phase 1)
+
+- **Contexte** : émuler un ESP32 (Xtensa LX6 double cœur + périphériques) dans le navigateur
+  est un chantier considérable et nécessite une chaîne de compilation C++.
+- **Décision** : transpiler un sous-ensemble du C++ Arduino en JavaScript asynchrone et
+  fournir l'API Arduino/ESP32 en JS. Le runtime ne parle au circuit que via `McuHost`.
+- **Conséquences** : fonctionne hors-ligne, instantané, couvre les sketchs pédagogiques. Les
+  sketchs avancés (classes, pointeurs, FreeRTOS) ne sont pas supportés. L'émulation réelle
+  pourra être ajoutée derrière la même interface (ROADMAP X1–X2).
+
+## ADR-003 — Solveur électrique DC par analyse nodale
+
+- **Contexte** : il faut que « LED sans résistance », pont diviseur, pull-up, etc. se
+  comportent de façon réaliste (comme Tinkercad), sans simulateur SPICE complet.
+- **Décision** : analyse nodale avec résistances, sources de Thévenin et diodes linéaires par
+  morceaux ; PWM moyenné par échantillonnage de phase.
+- **Conséquences** : rapide (résolution à la demande), suffisant pour les circuits numériques
+  et résistifs. Pas de régime transitoire (ROADMAP X4).
+
+## ADR-004 — Simulation dans un Web Worker
+
+- **Décision** : le `Simulator` et le `SketchRunner` tournent dans un worker ; l'UI reçoit des
+  snapshots ~30 fois par seconde. Arrêt = `terminate()`.
+- **Conséquences** : une boucle infinie ne gèle jamais l'interface. Les états des composants
+  (`read`) doivent être sérialisables.
+
+## ADR-005 — Composants découpés en modèle pur + vue React
+
+- **Décision** : `model.ts` (pur, chargé par le worker et les tests) et `view.tsx` (SVG), deux
+  registres vérifiés par un test.
+- **Conséquences** : ajout d'un composant = un dossier + deux lignes de registre ; le moteur
+  reste testable sans DOM.
