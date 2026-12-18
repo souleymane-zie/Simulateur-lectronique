@@ -10,6 +10,18 @@ import { ServoView } from './servo/view';
 import { Dht22View } from './dht22/view';
 import { PhotoresistorView } from './photoresistor/view';
 
+import { Ssd1306View } from './ssd1306/view';
+import { Lcd1602View } from './lcd1602-i2c/view';
+import { Tm1637View } from './tm1637/view';
+import { NeoPixelRingView } from './neopixel-ring/view';
+import { HcSr04View } from './hc-sr04/view';
+import { PirView } from './pir/view';
+import { SoilMoistureView } from './soil-moisture/view';
+import { Mq2View } from './mq2/view';
+import { Bmp280View } from './bmp280/view';
+import { RelayView } from './relay/view';
+import { DcMotorView } from './dc-motor/view';
+
 /** Registre des vues SVG (thread principal). Clés identiques à `models.ts`. */
 export const partViews: Record<string, PartView> = {
   'esp32-devkit': Esp32DevkitView,
@@ -22,4 +34,15 @@ export const partViews: Record<string, PartView> = {
   servo: ServoView,
   dht22: Dht22View,
   photoresistor: PhotoresistorView,
+  ssd1306: Ssd1306View,
+  'lcd1602-i2c': Lcd1602View,
+  tm1637: Tm1637View,
+  'neopixel-ring': NeoPixelRingView,
+  'hc-sr04': HcSr04View,
+  pir: PirView,
+  'soil-moisture': SoilMoistureView,
+  mq2: Mq2View,
+  bmp280: Bmp280View,
+  relay: RelayView,
+  'dc-motor': DcMotorView,
 };
