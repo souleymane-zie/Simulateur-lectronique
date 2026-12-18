@@ -45,7 +45,9 @@ type Extra =
   /** Cylindre dont le dessus reprend la texture (transducteur, moteur rond). */
   | { type: 'disc'; cx: number; cy: number; r: number; height: number; color: string; metal?: boolean }
   /** Capuchon de bouton poussoir (s'enfonce quand on appuie). */
-  | { type: 'button'; cx: number; cy: number; r: number };
+  | { type: 'button'; cx: number; cy: number; r: number }
+  /** Voyant (LED CMS) allumé quand le champ booléen `field` de l'état est vrai. */
+  | { type: 'indicator'; cx: number; cy: number; color: string; field: string };
 
 type Spec =
   | { kind: 'flat'; thickness: number; extras?: Extra[]; headers?: boolean }
@@ -53,7 +55,9 @@ type Spec =
   | { kind: 'led' }
   | { kind: 'rgb-led' }
   | { kind: 'resistor' }
-  | { kind: 'buzzer' };
+  | { kind: 'buzzer' }
+  | { kind: 'servo' }
+  | { kind: 'potentiometer' };
 
 const SPECS: Record<string, Spec> = {
   'esp32-devkit': {
@@ -70,7 +74,18 @@ const SPECS: Record<string, Spec> = {
     headers: false,
     extras: [{ type: 'button', cx: 25, cy: 25, r: 10 }],
   },
-  servo: { kind: 'flat', thickness: 45, headers: false },
+  servo: { kind: 'servo' },
+  relay: {
+    kind: 'flat',
+    thickness: 8,
+    extras: [
+      // Relais SRD-05VDC : le dessus reprend la texture (marquage, « ON / OFF » en direct).
+      { type: 'block', x: 30, y: 10, w: 48, h: 42, height: 75, color: '#2464c8' },
+      // Bornier à vis (NO / COM / NC).
+      { type: 'block', x: 86, y: 12, w: 18, h: 46, height: 42, color: '#2e9d4f' },
+      { type: 'indicator', cx: 20, cy: 62, color: '#ff3030', field: 'on' },
+    ],
+  },
   'hc-sr04': {
     kind: 'flat',
     thickness: 8,
@@ -89,7 +104,7 @@ const SPECS: Record<string, Spec> = {
     thickness: 8,
     extras: [{ type: 'block', x: 52, y: 18, w: 40, h: 34, height: 34, color: '#9ea4ad', metal: true }],
   },
-  potentiometer: { kind: 'standing', depth: 22 },
+  potentiometer: { kind: 'potentiometer' },
   dht22: { kind: 'standing', depth: 16 },
   photoresistor: { kind: 'standing', depth: 5 },
   ds18b20: { kind: 'standing', depth: 12 },
@@ -246,6 +261,7 @@ function buildGeneric(
   const pickables: THREE.Object3D[] = [];
   let pressCap: THREE.Mesh | undefined;
   let capTop = 0;
+  const indicators: { mat: THREE.MeshStandardMaterial; field: string }[] = [];
 
   if (spec.kind === 'standing') {
     const cut = layeredCutout(live.texture, w, h, spec.depth, true);
@@ -287,6 +303,18 @@ function buildGeneric(
         cyl.position.y = t + extra.height / 2;
         cyl.castShadow = cyl.receiveShadow = true;
         root.add(cyl);
+      } else if (extra.type === 'indicator') {
+        const mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(extra.color).multiplyScalar(0.35),
+          emissive: extra.color,
+          emissiveIntensity: 0,
+          roughness: 0.3,
+        });
+        const led = new THREE.Mesh(new THREE.BoxGeometry(5, 2.5, 3.5), mat);
+        led.position.copy(local(extra.cx, extra.cy));
+        led.position.y = t + 1.25;
+        indicators.push({ mat, field: extra.field });
+        root.add(led);
       } else {
         const color = String((part.props?.color as string | undefined) ?? model.defaultProps.color ?? '#d33');
         pressCap = new THREE.Mesh(
@@ -327,6 +355,8 @@ function buildGeneric(
     update(input) {
       live.update(input);
       if (pressCap) pressCap.position.y = capTop + (input.inputs.pressed ? 0.5 : 3);
+      const state = input.state as Record<string, unknown> | undefined;
+      for (const ind of indicators) ind.mat.emissiveIntensity = state?.[ind.field] ? 8 : 0;
     },
     dispose() {
       live.dispose();
@@ -490,12 +520,169 @@ function buildBuzzer(model: PartModel): PartObject {
   return { root, pickables: [], pinBase: () => 0, update() {}, dispose: () => disposeTree(root) };
 }
 
+/** Étiquette imprimée (texture canvas) pour le dessus d'un boîtier. */
+function labelTexture(lines: string[], bg: string, fg: string, w = 256, h = 128) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = fg;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((line, i) => {
+    g.font = `${i === 0 ? 'bold ' : ''}${i === 0 ? 30 : 22}px system-ui, sans-serif`;
+    g.fillText(line, w / 2, (h * (i + 1)) / (lines.length + 1));
+  });
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Servomoteur SG90 : boîtier bleu avec pattes de fixation, bossage et palonnier
+ * blanc qui tourne selon l'angle simulé ; câble trois fils vers les broches.
+ */
+function buildServo(model: PartModel): PartObject {
+  const root = new THREE.Group();
+  const { width: w, height: h } = model;
+  const local = (x: number, y: number) => new THREE.Vector3(x - w / 2, 0, y - h / 2);
+  const blue = new THREE.MeshStandardMaterial({ color: '#1f5fbf', roughness: 0.4, metalness: 0 });
+  const top = new THREE.MeshStandardMaterial({
+    map: labelTexture(['SG90', 'TowerPro · 9g'], '#1f5fbf', '#dce8ff'),
+    roughness: 0.4,
+  });
+  const bodyH = 62;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(76, bodyH, 44), [blue, blue, top, blue, blue, blue]);
+  body.position.copy(local(52, 30));
+  body.position.y = bodyH / 2;
+  // Pattes de fixation de chaque côté, avec leur trou.
+  const ears = new THREE.Mesh(new THREE.BoxGeometry(98, 3, 18), blue);
+  ears.position.copy(local(55, 30));
+  ears.position.y = 46;
+  // Bossage et cannelure de l'axe de sortie.
+  const axis = local(68, 30);
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 6, 40), blue);
+  boss.position.set(axis.x, bodyH + 3, axis.z);
+  const spline = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 5, 16), plasticMat('#f2f2f2', 0.5));
+  spline.position.set(axis.x, bodyH + 8, axis.z);
+  for (const m of [body, ears, boss]) m.castShadow = m.receiveShadow = true;
+  root.add(body, ears, boss, spline);
+
+  // Palonnier : bras effilé extrudé, orienté vers −Z (« haut » du plan) à 90°.
+  const shape = new THREE.Shape();
+  shape.moveTo(-5.5, 0);
+  shape.lineTo(-2.5, 30);
+  shape.absarc(0, 30, 2.5, Math.PI, 0, true);
+  shape.lineTo(5.5, 0);
+  shape.absarc(0, 0, 5.5, 0, Math.PI, true);
+  const hub = new THREE.Shape();
+  hub.absarc(0, 0, 7, 0, Math.PI * 2, false);
+  const hornGeo = new THREE.ExtrudeGeometry([shape, hub], {
+    depth: 2.5,
+    bevelEnabled: false,
+    curveSegments: 16,
+  });
+  hornGeo.rotateX(-Math.PI / 2);
+  const horn = new THREE.Mesh(hornGeo, plasticMat('#f5f5f5', 0.45));
+  horn.castShadow = true;
+  const hornPivot = new THREE.Group();
+  hornPivot.position.set(axis.x, bodyH + 10.5, axis.z);
+  hornPivot.add(horn);
+  root.add(hornPivot);
+
+  // Câble trois fils (marron, rouge, orange) qui sort du boîtier vers les broches.
+  const colors: Record<string, string> = { GND: '#6b3b16', 'V+': '#d32f2f', PWM: '#f59e0b' };
+  for (const pin of model.pins) {
+    const end = local(pin.x, pin.y);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(local(14, 0).x, 14, end.z),
+      new THREE.Vector3(end.x + 7, 20, end.z),
+      new THREE.Vector3(end.x, HOUSING_HEIGHT, end.z),
+    ]);
+    const cable = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 16, 1.6, 8, false),
+      plasticMat(colors[pin.name] ?? '#888', 0.5),
+    );
+    cable.castShadow = true;
+    root.add(cable);
+  }
+
+  return {
+    root,
+    pickables: [],
+    pinBase: () => 0,
+    update({ state }) {
+      const angle = (state as { angle?: number } | undefined)?.angle ?? 90;
+      // Même convention que la vue 2D : 90° = bras vers le haut du plan.
+      hornPivot.rotation.y = (-(angle - 90) * Math.PI) / 180;
+    },
+    dispose: () => disposeTree(root),
+  };
+}
+
+/**
+ * Potentiomètre rotatif debout sur ses trois pattes, axe et bouton vers
+ * l'avant. Le bouton suit la position ; pendant la simulation on le règle en
+ * le faisant glisser verticalement.
+ */
+function buildPotentiometer(part: PartInstance, model: PartModel): PartObject {
+  const root = new THREE.Group();
+  const { width: w, height: h } = model;
+  const z = model.pins[0].y - h / 2;
+  const legH = 9;
+  const bodyH = 48;
+  const depth = 18;
+  const flatLeg = metalMat('#c0c4c8', 0.3);
+  for (const pin of model.pins) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(2.4, legH + 2, 1), flatLeg);
+    leg.position.set(pin.x - w / 2, (legH + 2) / 2, z);
+    root.add(leg);
+  }
+  const bodyMat = plasticMat('#2563b0', 0.45);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(52, bodyH, depth), bodyMat);
+  const cx = 30 - w / 2;
+  body.position.set(cx, legH + bodyH / 2, z);
+  // Bague filetée et axe métallique.
+  const centerY = legH + bodyH / 2;
+  const bushing = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 8, 24), metalMat('#b8bcc2', 0.35));
+  bushing.rotation.x = Math.PI / 2;
+  bushing.position.set(cx, centerY, z + depth / 2 + 4);
+  // Bouton moleté (noir) avec repère blanc.
+  const knob = new THREE.Group();
+  knob.position.set(cx, centerY, z + depth / 2 + 8);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(15, 16, 16, 36), plasticMat('#222', 0.55));
+  cap.rotation.x = Math.PI / 2;
+  cap.position.z = 8;
+  const mark = new THREE.Mesh(new THREE.BoxGeometry(2.4, 10, 1), plasticMat('#f5f5f5', 0.4));
+  mark.position.set(0, 8, 16.4);
+  knob.add(cap, mark);
+  for (const m of [body, bushing, cap]) m.castShadow = m.receiveShadow = true;
+  cap.userData = { partId: part.id, dragInput: 'position' };
+  root.add(body, bushing, knob);
+
+  return {
+    root,
+    pickables: [cap],
+    pinBase: () => 0,
+    update({ inputs }) {
+      const pos = Number(inputs.position ?? 0.5);
+      // Comme en 2D : −135° (minimum) à +135° (maximum), sens horaire vu de face.
+      knob.rotation.z = (-(-135 + pos * 270) * Math.PI) / 180;
+    },
+    dispose: () => disposeTree(root),
+  };
+}
+
 export function buildPart(part: PartInstance, model: PartModel, ctx: BuildContext): PartObject {
   const spec = SPECS[part.type] ?? DEFAULT_SPEC;
   let obj: PartObject;
   if (spec.kind === 'led' || spec.kind === 'rgb-led') obj = buildLed(part, model, spec.kind === 'rgb-led');
   else if (spec.kind === 'resistor') obj = buildResistor(part, model);
   else if (spec.kind === 'buzzer') obj = buildBuzzer(model);
+  else if (spec.kind === 'servo') obj = buildServo(model);
+  else if (spec.kind === 'potentiometer') obj = buildPotentiometer(part, model);
   else obj = buildGeneric(part, model, spec, ctx);
   // Le groupe est centré sur le composant et tourne comme dans le plan 2D.
   const pivot = new THREE.Group();

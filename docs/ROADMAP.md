@@ -45,9 +45,10 @@ sauf mention contraire : plusieurs agents peuvent travailler en parallèle.
       responsive (tablette).
 - [x] **E10 (L) Vue 3D réaliste** (three.js, chargée à la demande) : composants texturés par
       leur vue SVG en direct, LED lumineuses, fils et connecteurs Dupont, ombres.
-- [ ] **E11 (M) Vue 3D : modèles dédiés** pour plus de composants (servo, potentiomètre,
-      relais, écran LCD…) dans `editor/scene3d/parts3d.ts` (`SPECS`), et étiquettes de
-      valeurs (température, distance) au-dessus des capteurs.
+- [~] **E11 (M) Vue 3D : modèles dédiés** dans `editor/scene3d/parts3d.ts` (`SPECS`) — fait :
+  servo (palonnier animé), potentiomètre (bouton réglable à la souris), relais (boîtier,
+  bornier, voyant) ; reste : écran LCD, capteurs, étiquettes de valeurs (température,
+  distance) au-dessus des capteurs.
 
 ## Lot 2 — Composants
 

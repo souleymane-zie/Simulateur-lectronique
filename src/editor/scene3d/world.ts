@@ -78,6 +78,8 @@ export class World {
   private readonly resize: ResizeObserver;
   private readonly raycaster = new THREE.Raycaster();
   private pressed?: { partId: string; key: string };
+  /** Réglage en cours d'une entrée continue (bouton de potentiomètre) par glissement vertical. */
+  private dragging?: { partId: string; key: string; y0: number; v0: number };
   private center = new THREE.Vector3();
   private radius = 500;
 
@@ -122,6 +124,7 @@ export class World {
 
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointermove', this.onPointerMove);
     this.resize = new ResizeObserver(() => this.onResize());
     this.resize.observe(container);
     this.applyTheme();
@@ -296,14 +299,36 @@ export class World {
     this.raycaster.setFromCamera(ndc, this.camera);
     const pickables = [...this.objects.values()].flatMap((o) => o.pickables);
     const hit = this.raycaster.intersectObjects(pickables, false)[0];
-    const data = hit?.object.userData as { partId?: string; pressInput?: string } | undefined;
-    if (!data?.partId || !data.pressInput) return;
+    const data = hit?.object.userData as
+      { partId?: string; pressInput?: string; dragInput?: string } | undefined;
+    if (!data?.partId) return;
+    if (data.dragInput) {
+      const part = this.project?.parts.find((p) => p.id === data.partId);
+      const defaults = (part && partModels[part.type]?.defaultInputs) ?? {};
+      const current = this.sim.liveInputs[data.partId]?.[data.dragInput] ?? defaults[data.dragInput];
+      this.controls.enabled = false;
+      this.dragging = { partId: data.partId, key: data.dragInput, y0: e.clientY, v0: Number(current ?? 0.5) };
+      return;
+    }
+    if (!data.pressInput) return;
     this.controls.enabled = false;
     this.pressed = { partId: data.partId, key: data.pressInput };
     this.setInput(data.partId, data.pressInput, true);
   };
 
+  private readonly onPointerMove = (e: PointerEvent) => {
+    const d = this.dragging;
+    if (!d) return;
+    // 150 px de glissement = toute la course, comme dans le plan 2D.
+    const v = Math.min(1, Math.max(0, d.v0 + (d.y0 - e.clientY) / 150));
+    this.setInput(d.partId, d.key, Math.round(v * 1000) / 1000);
+  };
+
   private readonly onPointerUp = () => {
+    if (this.dragging) {
+      this.dragging = undefined;
+      this.controls.enabled = true;
+    }
     if (!this.pressed) return;
     this.setInput(this.pressed.partId, this.pressed.key, false);
     this.pressed = undefined;
@@ -320,6 +345,7 @@ export class World {
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointermove', this.onPointerMove);
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     for (const obj of this.objects.values()) obj.dispose();
     disposeTree(this.content);

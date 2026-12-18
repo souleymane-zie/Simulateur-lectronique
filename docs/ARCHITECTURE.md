@@ -128,7 +128,7 @@ molette), soit par le panneau « Contrôles » de l'inspecteur.
     sont donc à jour en 3D sans code spécifique).
   - `parts3d.ts` : volume de chaque composant. Générique : la texture découpée selon sa
     transparence et empilée pour donner une épaisseur, posée à plat (modules) ou debout
-    (composants vus de face). Dédié : LED (avec lumière et halo), LED RVB, résistance, buzzer.
+    (composants vus de face). Dédié : LED (avec lumière et halo), LED RVB, résistance, buzzer, servo (palonnier qui suit l'angle), potentiomètre (bouton réglable par glissement vertical pendant la simulation).
     Volumes complémentaires (`SPECS`) : blindage de l'ESP32, moteurs, transducteurs, capuchon
     de bouton (cliquable pendant la simulation).
   - `world.ts` : scène (table quadrillée, éclairage, ombres, environnement, halo « bloom »),
