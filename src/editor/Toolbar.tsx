@@ -16,7 +16,9 @@ export function Toolbar() {
   const name = useEditor((s) => s.project.name);
   const simTime = useEditor((s) => s.simTime);
   const muted = useEditor((s) => s.muted);
-  const { start, stop, loadProject, setName, toggleMute } = useEditor.getState();
+  const theme = useEditor((s) => s.theme);
+  const viewMode = useEditor((s) => s.viewMode);
+  const { start, stop, loadProject, setName, toggleMute, toggleTheme, setViewMode } = useEditor.getState();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const exportProject = () => {
@@ -85,6 +87,29 @@ export function Toolbar() {
       />
       <button onClick={exportProject}>Exporter</button>
       <span className="spacer" />
+      <div className="segmented" role="group" aria-label="Vue">
+        <button
+          className={viewMode === '2d' ? 'active' : ''}
+          onClick={() => setViewMode('2d')}
+          title="Plan de travail 2D (édition du montage)"
+        >
+          2D
+        </button>
+        <button
+          className={viewMode === '3d' ? 'active' : ''}
+          onClick={() => setViewMode('3d')}
+          title="Vue 3D réaliste"
+        >
+          3D
+        </button>
+      </div>
+      <button
+        className="icon theme-toggle"
+        title={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+        onClick={toggleTheme}
+      >
+        {theme === 'dark' ? '☀️' : '🌙'}
+      </button>
       {running && <span className="sim-time">⏱ {(simTime / 1000).toFixed(1)} s</span>}
       <button className="icon" title={muted ? 'Activer le son' : 'Couper le son'} onClick={toggleMute}>
         {muted ? '🔇' : '🔊'}

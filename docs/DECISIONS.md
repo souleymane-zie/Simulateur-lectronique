@@ -36,6 +36,18 @@ d'architecture, format…). Format : contexte → décision → conséquences.
 - **Conséquences** : une boucle infinie ne gèle jamais l'interface. Les états des composants
   (`read`) doivent être sérialisables.
 
+## ADR-006 — Vue 3D avec three.js, chargée à la demande
+
+- **Contexte** : on veut une vue 3D réaliste du montage (comme une photo de l'atelier), sans
+  écrire un second rendu par composant ni alourdir l'éditeur.
+- **Décision** : three.js (dépendance la plus répandue et stable pour WebGL), importé
+  uniquement par `editor/scene3d/` via `React.lazy` : ~210 ko gzip téléchargés seulement à
+  l'ouverture de la vue 3D. Les composants réutilisent leur vue SVG comme texture vivante ;
+  seuls quelques composants (LED, résistance, buzzer) ont un modèle 3D dédié.
+- **Conséquences** : tout nouveau composant apparaît en 3D sans travail supplémentaire
+  (plaque à plat par défaut) ; un rendu plus fidèle s'obtient en ajoutant une entrée à `SPECS`
+  dans `parts3d.ts`. La vue 3D est en lecture seule pour le câblage (on édite en 2D).
+
 ## ADR-005 — Composants découpés en modèle pur + vue React
 
 - **Décision** : `model.ts` (pur, chargé par le worker et les tests) et `view.tsx` (SVG), deux

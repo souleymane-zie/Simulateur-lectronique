@@ -8,6 +8,20 @@
   --accent: #3b82f6;
   --run: #16a34a;
   --stop: #dc2626;
+  --canvas: #171b22;
+  --grid-dot: #3a4150;
+  --pin: #c9a227;
+  --pin-hover: #ffd54f;
+  --wire-casing: #ffffff30;
+  --code-bg: #13161c;
+  --gutter-bg: #161a21;
+  --gutter-text: #555d6e;
+  --serial-bg: #0d0f13;
+  --serial-text: #b6f0b6;
+  --diag-bg: #1f1a12;
+  --diag-error: #ff8a8a;
+  --diag-warning: #ffd27a;
+  color-scheme: dark;
   font-family:
     system-ui,
     -apple-system,
@@ -17,6 +31,31 @@
   font-size: 14px;
   color: var(--text);
   background: var(--bg);
+}
+
+/* Mode clair */
+:root[data-theme='light'] {
+  --bg: #eef1f5;
+  --panel: #ffffff;
+  --panel-2: #f3f5f8;
+  --border: #d5dae2;
+  --text: #1c2330;
+  --muted: #5e6878;
+  --accent: #2563eb;
+  --canvas: #f7f8fa;
+  --grid-dot: #c3cad5;
+  --pin: #b8860b;
+  --pin-hover: #e0a800;
+  --wire-casing: #00000026;
+  --code-bg: #ffffff;
+  --gutter-bg: #f1f3f6;
+  --gutter-text: #9aa3b2;
+  --serial-bg: #fbfcfd;
+  --serial-text: #146c2e;
+  --diag-bg: #fff7e6;
+  --diag-error: #c62828;
+  --diag-warning: #9a6700;
+  color-scheme: light;
 }
 
 * {
@@ -206,7 +245,7 @@ kbd {
   width: 100%;
   height: 100%;
   display: block;
-  background: #171b22;
+  background: var(--canvas);
   user-select: none;
   touch-action: none;
 }
@@ -222,12 +261,12 @@ kbd {
   stroke-dasharray: 4 3;
 }
 .pin {
-  fill: #c9a227;
+  fill: var(--pin);
   stroke: #00000088;
   cursor: crosshair;
 }
 .pin:hover {
-  fill: #ffd54f;
+  fill: var(--pin-hover);
 }
 .pin-running {
   cursor: default;
@@ -242,7 +281,7 @@ kbd {
 }
 .wire-casing {
   fill: none;
-  stroke: #ffffff30;
+  stroke: var(--wire-casing);
   stroke-width: 4.5;
   stroke-linejoin: round;
   pointer-events: none;
@@ -296,8 +335,8 @@ kbd {
 .gutter {
   padding: 8px 6px;
   text-align: right;
-  color: #555d6e;
-  background: #161a21;
+  color: var(--gutter-text);
+  background: var(--gutter-bg);
   overflow: hidden;
   min-width: 40px;
 }
@@ -307,7 +346,7 @@ kbd {
   border: 0;
   border-radius: 0;
   padding: 8px;
-  background: #13161c;
+  background: var(--code-bg);
   font: inherit;
   line-height: inherit;
   white-space: pre;
@@ -326,9 +365,9 @@ kbd {
   margin: 0;
   padding: 8px 10px;
   overflow: auto;
-  background: #0d0f13;
+  background: var(--serial-bg);
   font-size: 12px;
-  color: #b6f0b6;
+  color: var(--serial-text);
   white-space: pre-wrap;
 }
 .serial form {
@@ -346,13 +385,13 @@ kbd {
   font-size: 12px;
   max-height: 90px;
   overflow: auto;
-  background: #1f1a12;
+  background: var(--diag-bg);
 }
 .diagnostics .error {
-  color: #ff8a8a;
+  color: var(--diag-error);
 }
 .diagnostics .warning {
-  color: #ffd27a;
+  color: var(--diag-warning);
 }
 .diagnostics .info {
   color: var(--muted);
@@ -371,4 +410,54 @@ kbd {
   height: 32px;
   padding: 0;
   font-size: 16px;
+}
+
+.grid-dot {
+  fill: var(--grid-dot);
+}
+
+/* Sélecteur 2D / 3D */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.segmented button {
+  border: 0;
+  border-radius: 0;
+  background: var(--panel-2);
+}
+.segmented button.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Vue 3D */
+.scene3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.scene3d canvas {
+  display: block;
+  touch-action: none;
+}
+.scene3d-help {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  pointer-events: none;
+}
+.scene3d-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
 }

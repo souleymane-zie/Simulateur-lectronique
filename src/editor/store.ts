@@ -13,6 +13,8 @@ import { SimClient } from './simClient';
  */
 
 export type Selection = { kind: 'part' | 'wire'; id: string } | null;
+export type Theme = 'dark' | 'light';
+export type ViewMode = '2d' | '3d';
 
 export interface EditorState {
   project: Project;
@@ -32,6 +34,10 @@ export interface EditorState {
   diagnostics: Diagnostic[];
   simTime: number;
   muted: boolean;
+  /** Thème de l'interface (mémorisé dans le navigateur). */
+  theme: Theme;
+  /** Plan de travail 2D (édition) ou vue 3D réaliste. */
+  viewMode: ViewMode;
 
   loadProject(project: Project): void;
   setCode(code: string): void;
@@ -55,9 +61,48 @@ export interface EditorState {
   sendSerial(text: string): void;
   clearSerial(): void;
   toggleMute(): void;
+  toggleTheme(): void;
+  setViewMode(mode: ViewMode): void;
 }
 
 const STORAGE_KEY = 'simulateur-electronique:project';
+const PREFS_KEY = 'simulateur-electronique:prefs';
+
+interface Prefs {
+  theme: Theme;
+  viewMode: ViewMode;
+}
+
+function loadPrefs(): Prefs {
+  const fallback: Prefs = {
+    theme:
+      typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches
+        ? 'light'
+        : 'dark',
+    viewMode: '2d',
+  };
+  try {
+    return { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
+  } catch {
+    return fallback;
+  }
+}
+
+function savePrefs(prefs: Prefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* stockage indisponible */
+  }
+}
+
+/** Applique le thème à la page (variables CSS sous `:root[data-theme]`). */
+export function applyTheme(theme: Theme) {
+  if (typeof document !== 'undefined') document.documentElement.dataset.theme = theme;
+}
+
+const prefs = loadPrefs();
+applyTheme(prefs.theme);
 const SERIAL_MAX = 20000;
 const sim = new SimClient();
 const audio = new BuzzerAudio();
@@ -105,6 +150,8 @@ export const useEditor = create<EditorState>((set, get) => {
     diagnostics: [],
     simTime: 0,
     muted: false,
+    theme: prefs.theme,
+    viewMode: prefs.viewMode,
 
     loadProject(project) {
       get().stop();
@@ -266,6 +313,18 @@ export const useEditor = create<EditorState>((set, get) => {
     clearSerial() {
       set({ serial: '' });
     },
+    toggleTheme() {
+      const theme: Theme = get().theme === 'dark' ? 'light' : 'dark';
+      applyTheme(theme);
+      set({ theme });
+      savePrefs({ theme, viewMode: get().viewMode });
+    },
+
+    setViewMode(viewMode) {
+      set({ viewMode, pendingWire: null });
+      savePrefs({ theme: get().theme, viewMode });
+    },
+
     toggleMute() {
       audio.muted = !audio.muted;
       if (audio.muted) audio.stopAll();

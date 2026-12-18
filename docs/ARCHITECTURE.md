@@ -119,6 +119,20 @@ molette), soit par le panneau « Contrôles » de l'inspecteur.
 - `Canvas.tsx` : SVG avec zoom/déplacement, glisser-déposer depuis la palette, tracé de fils
   (`geometry.ts` : positions des broches avec rotation et routage orthogonal).
 - `audio.ts` : son des buzzers via WebAudio.
+- Thème clair / sombre : variables CSS sous `:root[data-theme]` (`styles.css`), choix mémorisé
+  dans `localStorage` avec le mode de vue (`theme`, `viewMode` dans le store).
+- `scene3d/` : **vue 3D réaliste** (three.js), chargée à la demande (`React.lazy`) pour ne pas
+  alourdir le chargement initial.
+  - `partTexture.ts` rend la vue SVG de chaque composant (la même qu'en 2D) dans un canvas ;
+    redessinée quand l'état de simulation change, elle sert de texture (écrans, LED, aiguilles
+    sont donc à jour en 3D sans code spécifique).
+  - `parts3d.ts` : volume de chaque composant. Générique : la texture découpée selon sa
+    transparence et empilée pour donner une épaisseur, posée à plat (modules) ou debout
+    (composants vus de face). Dédié : LED (avec lumière et halo), LED RVB, résistance, buzzer.
+    Volumes complémentaires (`SPECS`) : blindage de l'ESP32, moteurs, transducteurs, capuchon
+    de bouton (cliquable pendant la simulation).
+  - `world.ts` : scène (table quadrillée, éclairage, ombres, environnement, halo « bloom »),
+    fils en tubes suivant le routage 2D avec connecteurs Dupont, caméra orbitale.
 
 ## Évolutions prévues de l'architecture
 

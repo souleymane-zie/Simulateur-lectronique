@@ -4,6 +4,7 @@ import { partModels } from '../parts/models';
 import { partViews } from '../parts/views';
 import { pinPosition, pinRefPosition, projectBounds, routeWire } from './geometry';
 import { useEditor } from './store';
+import { wireColor } from './wireColors';
 
 /**
  * Plan de travail SVG : affichage des composants et des fils, déplacement,
@@ -14,17 +15,6 @@ import { useEditor } from './store';
 export const PALETTE_MIME = 'application/x-simulateur-part';
 const GRID = 5;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
-
-export const WIRE_COLORS: Record<string, string> = {
-  green: '#22c55e',
-  red: '#ef4444',
-  black: '#111827',
-  blue: '#3b82f6',
-  orange: '#f59e0b',
-  yellow: '#eab308',
-  purple: '#a855f7',
-  white: '#e5e7eb',
-};
 
 type Drag =
   | { kind: 'part'; id: string; dx: number; dy: number; moved: boolean }
@@ -174,7 +164,7 @@ export function Canvas() {
       >
         <defs>
           <pattern id="grid" width={20} height={20} patternUnits="userSpaceOnUse">
-            <circle cx={1} cy={1} r={0.8} fill="#3a4150" />
+            <circle cx={1} cy={1} r={0.8} className="grid-dot" />
           </pattern>
           <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="6" />
@@ -234,7 +224,7 @@ export function Canvas() {
                 />
                 {selected && <path d={d} className="wire-selected" />}
                 <path d={d} className="wire-casing" />
-                <path d={d} stroke={WIRE_COLORS[wire.color ?? 'green'] ?? wire.color} className="wire-line" />
+                <path d={d} stroke={wireColor(wire.color)} className="wire-line" />
               </g>
             );
           })}

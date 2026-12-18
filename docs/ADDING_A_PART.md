@@ -92,6 +92,11 @@ appelez `e.stopPropagation()` (voir `pushbutton/view.tsx`, `potentiometer/view.t
 
 `src/parts/registry.test.ts` échoue si l'un des deux manque.
 
+**Vue 3D** : rien à faire, le composant y apparaît automatiquement (sa vue SVG posée à plat
+comme un module, avec des picots). Pour un rendu plus fidèle, ajoutez une entrée à `SPECS`
+dans `src/editor/scene3d/parts3d.ts` : `standing` pour un dessin vu de face (pattes en bas),
+`thickness` pour l'épaisseur, `extras` pour des volumes (bloc, cylindre, capuchon).
+
 ## 4. Les tests et un exemple
 
 - Test de comportement avec le banc d'essai :

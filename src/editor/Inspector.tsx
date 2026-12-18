@@ -1,6 +1,6 @@
 import { partModels } from '../parts/models';
 import type { FieldSchema } from '../parts/types';
-import { WIRE_COLORS } from './Canvas';
+import { WIRE_COLORS } from './wireColors';
 import { useEditor } from './store';
 
 function Field({

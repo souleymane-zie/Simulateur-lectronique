@@ -34,6 +34,9 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
   `OneWire` + `DallasTemperature`, `Stepper`, `AccelStepper`, `Adafruit_MPU6050`.
 - **Éditeur visuel** : glisser-déposer, fils colorés avec coudes, rotation, zoom, inspecteur
   de propriétés, contrôles interactifs pendant la simulation (bouton, potentiomètre, capteurs).
+- **Vue 3D réaliste** (bouton **2D / 3D**) : le montage sur une table d'atelier, LED qui
+  éclairent, écrans animés, fils Dupont, ombres ; rotation et zoom à la souris.
+- **Mode clair / sombre** (bouton ☀️/🌙), mémorisé dans le navigateur.
 - **Sauvegarde automatique**, import / export JSON.
 
 ## Composants disponibles

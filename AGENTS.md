@@ -40,6 +40,7 @@ src/
 ├── examples/                # Projets prêts à l'emploi (un fichier par exemple)
 ├── worker/                  # Web Worker qui héberge la simulation + protocole de messages
 ├── editor/                  # Interface : store zustand, Canvas SVG, panneaux
+│   └── scene3d/             #   vue 3D (three.js, chargée à la demande)
 └── test/harness.ts          # Banc d'essai : exécute un projet en temps virtuel dans les tests
 ```
 

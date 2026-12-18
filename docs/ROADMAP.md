@@ -41,7 +41,13 @@ sauf mention contraire : plusieurs agents peuvent travailler en parallèle.
       `internalConnections` par rangée + accrochage des pattes aux trous.
 - [ ] **E7 (S) Mise en évidence du net** au survol d'une broche (toutes les broches reliées).
 - [ ] **E8 (M) Routage des fils amélioré** (éviter les composants, A* sur grille).
-- [ ] **E9 (S) Mode sombre/clair** et interface responsive (tablette).
+- [x] **E9 (S) Mode sombre/clair** — fait (bouton ☀️/🌙, mémorisé) ; reste : interface
+      responsive (tablette).
+- [x] **E10 (L) Vue 3D réaliste** (three.js, chargée à la demande) : composants texturés par
+      leur vue SVG en direct, LED lumineuses, fils et connecteurs Dupont, ombres.
+- [ ] **E11 (M) Vue 3D : modèles dédiés** pour plus de composants (servo, potentiomètre,
+      relais, écran LCD…) dans `editor/scene3d/parts3d.ts` (`SPECS`), et étiquettes de
+      valeurs (température, distance) au-dessus des capteurs.
 
 ## Lot 2 — Composants
 
