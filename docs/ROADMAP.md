@@ -86,7 +86,7 @@ Suivre `docs/ADDING_A_PART.md` ; chaque composant avec un exemple et un test.
 
 ## Lot 5 — Produit
 
-- [ ] **D1 (S) Déploiement** GitHub Pages (workflow sur `main`).
+- [x] **D1 (S) Déploiement** sur Vercel (`vercel.json`, intégration GitHub).
 - [ ] **D2 (M) Tests de bout en bout Playwright** (charger chaque exemple, simuler, capture).
 - [ ] **D3 (M) Internationalisation** (fr par défaut, en).
 - [ ] **D4 (L) Comptes et sauvegarde en ligne des projets**.

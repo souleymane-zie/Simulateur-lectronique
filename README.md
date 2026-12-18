@@ -17,6 +17,12 @@ npm run check      # typecheck + lint + tests
 
 Node 20 ou plus récent est requis.
 
+## Déploiement (Vercel)
+
+Le fichier `vercel.json` configure le build (Vite → `dist/`). Sur [vercel.com](https://vercel.com) :
+**Add New… → Project → importer ce dépôt GitHub → Deploy**. Chaque push sur `main` est alors
+déployé en production, et chaque pull request obtient une URL de prévisualisation.
+
 ## Fonctionnalités
 
 - **ESP32 DevKit V1** (30 broches) : GPIO, pull-up/pull-down internes, ADC 12 bits, PWM
