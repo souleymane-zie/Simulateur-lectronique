@@ -55,6 +55,11 @@ export interface ReadContext {
   current(el: ElementRef): number;
   /** Signal numérique présent sur le net de la broche, s'il est piloté par une GPIO. */
   signal(pin: string): PinSignal | undefined;
+  /**
+   * Demande une nouvelle résolution du circuit : à appeler quand `read` a modifié
+   * `memory` d'une façon qui change ce que `stamp` déclare (ex. bobine d'un relais).
+   */
+  requestResolve(): void;
 }
 
 export type PartCategory = 'board' | 'output' | 'input' | 'passive' | 'sensor';
@@ -84,7 +89,7 @@ export interface PartModel<
   /** Présent uniquement pour les cartes microcontrôleur. */
   board?: { mcu: 'esp32' };
   /** Déclare les éléments électriques du composant. Appelé à chaque résolution du circuit. */
-  stamp?(ctx: StampContext, props: P, inputs: I): H;
+  stamp?(ctx: StampContext, props: P, inputs: I, memory: Record<string, any>): H;
   /**
    * Calcule l'état visuel du composant après résolution (luminosité d'une LED,
    * angle d'un servo…). `memory` est un objet persistant propre à l'instance.

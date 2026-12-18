@@ -9,8 +9,14 @@ export type InterruptMode = 'rising' | 'falling' | 'change';
 
 export interface Peripheral {
   id: string;
+  type: string;
   props: Record<string, any>;
   inputs: Record<string, any>;
+  /**
+   * Mémoire persistante du composant, partagée avec `model.read()` : une
+   * bibliothèque (écran, NeoPixel…) y écrit, la vue l'affiche via l'état.
+   */
+  memory: Record<string, any>;
   /** Tension d'une broche du périphérique. */
   voltage(pin: string): number;
 }
@@ -31,6 +37,8 @@ export interface McuHost {
   setPwm(gpio: number, frequency: number, duty: number): void;
   /** Cherche un composant de type `type` dont la broche `pin` est reliée à la GPIO. */
   findPeripheral(gpio: number, type: string, pin: string): Peripheral | undefined;
+  /** Tous les composants dont la broche `pin` est reliée à la GPIO (ex. tous les SDA d'un bus I2C). */
+  findPeripherals(gpio: number, pin: string): Peripheral[];
   attachInterrupt(gpio: number, mode: InterruptMode, handler: () => void): void;
   detachInterrupt(gpio: number): void;
   /** Recalcule le circuit si nécessaire (appelé aux points de préemption). */

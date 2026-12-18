@@ -21,11 +21,12 @@ export interface TranspileResult {
   includes: string[];
 }
 
-/** Classes de bibliothèques connues : `Servo s;` → `let s = new Servo();`. */
-export const LIBRARY_CLASSES = ['Servo', 'DHT'];
+import { LIBRARY_CLASSES } from './libs';
+
+export { LIBRARY_CLASSES };
 
 /** Fonctions de l'API qui « bloquent » et doivent être attendues. */
-const ASYNC_API = ['delay', 'delayMicroseconds', '__yield'];
+const ASYNC_API = ['delay', 'delayMicroseconds', 'pulseIn', '__yield'];
 
 const INT_TYPES = [
   'int',
@@ -252,6 +253,8 @@ export function transpile(source: string): TranspileResult {
   // Littéraux numériques : 1000UL, 1.5f…
   t = t.replace(/(?<![\w.])(\d+(?:\.\d*)?)(?:UL|ul|LL|ll|L|l|U|u|f|F)\b/g, '$1');
   t = t.replace(/->/g, '.');
+  t = t.replace(/::/g, '.'); // Adafruit_NeoPixel::Color(...)
+  t = t.replace(/([(,]\s*)&(?=[A-Za-z_])/g, '$1'); // adresse passée en argument : &Wire
   t = t.replace(/\bF\s*\(\s*(__STR\d+__)\s*\)/g, '$1');
   t = t.replace(/\bsizeof\s*\(\s*(\w+)\s*\)\s*\/\s*sizeof\s*\(\s*\1\s*\[\s*0\s*\]\s*\)/g, '$1.length');
   t = t.replace(/\bstatic_cast<[^>]+>/g, '');

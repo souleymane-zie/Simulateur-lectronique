@@ -46,6 +46,9 @@ export class Simulator implements McuHost {
   private readonly interrupts = new Map<number, Interrupt>();
   private partStates: Record<string, unknown> = {};
   private voltages = new Float64Array(0);
+  private currents = new Float64Array(0);
+  private handles = new Map<string, unknown>();
+  private resolveRequested = false;
   private dirty = true;
   private warned = new Set<string>();
 
@@ -90,6 +93,13 @@ export class Simulator implements McuHost {
 
   snapshot(): SimSnapshot {
     this.refresh();
+    // Les bibliothèques (écrans, NeoPixel…) modifient `memory` sans toucher au circuit :
+    // on recalcule toujours les états visuels.
+    this.computeStates();
+    if (this.resolveRequested) {
+      this.dirty = true;
+      this.refresh();
+    }
     return { time: this.hooks.now(), parts: this.partStates };
   }
 
@@ -152,21 +162,29 @@ export class Simulator implements McuHost {
   }
 
   findPeripheral(gpio: number, type: string, pin: string): Peripheral | undefined {
+    return this.findPeripherals(gpio, pin).find((p) => p.type === type);
+  }
+
+  findPeripherals(gpio: number, pin: string): Peripheral[] {
     const boardPin = this.gpioPin.get(gpio);
-    if (!boardPin || !this.board) return undefined;
+    if (!boardPin || !this.board) return [];
     const node = this.netlist.nodeOf.get(pinKey({ part: this.board.id, pin: boardPin }));
-    if (node === undefined) return undefined;
-    const ref = this.netlist.pinsOfNode
-      .get(node)
-      ?.find((r) => r.pin === pin && this.instances.find((p) => p.id === r.part)?.type === type);
-    if (!ref) return undefined;
-    const inst = this.instances.find((p) => p.id === ref.part)!;
-    return {
-      id: inst.id,
-      props: this.propsOf(inst),
-      inputs: this.inputs.get(inst.id)!,
-      voltage: (p) => this.voltageAt(inst.id, p),
-    };
+    if (node === undefined) return [];
+    const result: Peripheral[] = [];
+    for (const ref of this.netlist.pinsOfNode.get(node) ?? []) {
+      if (ref.pin !== pin || ref.part === this.board.id) continue;
+      const inst = this.instances.find((p) => p.id === ref.part);
+      if (!inst) continue;
+      result.push({
+        id: inst.id,
+        type: inst.type,
+        props: this.propsOf(inst),
+        inputs: this.inputs.get(inst.id)!,
+        memory: this.memory.get(inst.id)!,
+        voltage: (p) => this.voltageAt(inst.id, p),
+      });
+    }
+    return result;
   }
 
   attachInterrupt(gpio: number, mode: InterruptMode, handler: () => void) {
@@ -226,7 +244,16 @@ export class Simulator implements McuHost {
     this.checkInterrupts();
   }
 
+  /** Résout le circuit puis calcule les états ; recommence si un composant le demande (relais…). */
   private solve() {
+    for (let i = 0; i < 5; i++) {
+      this.solveElectrical();
+      this.computeStates();
+      if (!this.resolveRequested) break;
+    }
+  }
+
+  private solveElectrical() {
     const { netlist } = this;
     const elements: Element[] = [];
     /** Pour chaque source PWM : indice de l'élément et rapport cyclique. */
@@ -248,7 +275,10 @@ export class Simulator implements McuHost {
           elements.push({ kind: 'D', a: node(inst.id, a), c: node(inst.id, c), vf, ron }) - 1,
         source: (pin, volts, ohms) => elements.push({ kind: 'S', a: node(inst.id, pin), volts, ohms }) - 1,
       };
-      handles.set(inst.id, model.stamp(ctx, this.propsOf(inst), this.inputs.get(inst.id)!));
+      handles.set(
+        inst.id,
+        model.stamp(ctx, this.propsOf(inst), this.inputs.get(inst.id)!, this.memory.get(inst.id)!),
+      );
     }
 
     if (this.board) {
@@ -287,7 +317,13 @@ export class Simulator implements McuHost {
       for (let i = 0; i < currents.length; i++) currents[i] += res.currents[i] / phases;
     }
     this.voltages = voltages;
+    this.currents = currents;
+    this.handles = handles;
+  }
 
+  private computeStates() {
+    const { netlist, currents } = this;
+    this.resolveRequested = false;
     const states: Record<string, unknown> = {};
     for (const inst of this.instances) {
       const model = this.models[inst.type];
@@ -296,10 +332,11 @@ export class Simulator implements McuHost {
         voltage: (pin) => this.nodeVoltage(netlist.nodeOf.get(pinKey({ part: inst.id, pin }))),
         current: (el) => currents[el] ?? 0,
         signal: (pin) => this.signalOn(netlist.nodeOf.get(pinKey({ part: inst.id, pin }))),
+        requestResolve: () => (this.resolveRequested = true),
       };
       states[inst.id] = model.read(
         ctx,
-        handles.get(inst.id),
+        this.handles.get(inst.id),
         this.propsOf(inst),
         this.inputs.get(inst.id)!,
         this.memory.get(inst.id)!,
