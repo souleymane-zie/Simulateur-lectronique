@@ -9,6 +9,14 @@ import dht22Monitor from './dht22-monitor';
 import buzzerMelody from './buzzer-melody';
 import rgbRainbow from './rgb-rainbow';
 import interruptCounter from './interrupt-counter';
+import oledWeather from './oled-weather';
+import lcdBarometer from './lcd-barometer';
+import tm1637Clock from './tm1637-clock';
+import neopixelRing from './neopixel-ring';
+import ultrasonicParking from './ultrasonic-parking';
+import pirLight from './pir-light';
+import smartIrrigation from './smart-irrigation';
+import gasAlarm from './gas-alarm';
 
 export type { Example } from './helpers';
 
@@ -24,4 +32,12 @@ export const examples: Example[] = [
   buzzerMelody,
   rgbRainbow,
   interruptCounter,
+  oledWeather,
+  lcdBarometer,
+  tm1637Clock,
+  neopixelRing,
+  ultrasonicParking,
+  pirLight,
+  smartIrrigation,
+  gasAlarm,
 ];

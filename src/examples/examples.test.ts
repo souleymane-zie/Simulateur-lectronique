@@ -130,3 +130,110 @@ describe('comportement des exemples', () => {
     await h.stop();
   });
 });
+
+const litPixels = (frame?: Uint8Array) => {
+  let n = 0;
+  for (const byte of frame ?? []) for (let b = 0; b < 8; b++) n += (byte >> b) & 1;
+  return n;
+};
+
+describe('exemples IoT', () => {
+  it('oled-weather : l’écran OLED affiche les mesures', async () => {
+    const h = startProject(byId('oled-weather'));
+    await h.runFor(1200);
+    const oled = h.state('oled');
+    expect(oled.powered).toBe(true);
+    expect(litPixels(oled.frame)).toBeGreaterThan(300);
+    expect(h.serial).toContain('T = 24.0 C, H = 40 %');
+    await h.stop();
+  });
+
+  it('lcd-barometer : le LCD affiche température et pression', async () => {
+    const h = startProject(byId('lcd-barometer'));
+    h.sim.setInput('bmp1', 'pressure', 990);
+    await h.runFor(1500);
+    const lcd = h.state('lcd1');
+    expect(lcd.backlight).toBe(true);
+    expect(lcd.lines[0]).toMatch(/^T: 22\.0°C/);
+    expect(lcd.lines[1]).toMatch(/^P: 990 hPa/);
+    expect(h.serial).toMatch(/Altitude = 19\d m/);
+    await h.stop();
+  });
+
+  it('tm1637-clock : affiche MM:SS', async () => {
+    const h = startProject(byId('tm1637-clock'));
+    await h.runFor(65_200);
+    const segs: number[] = h.state('disp').segments;
+    expect(segs[0]).toBe(0x3f); // 0
+    expect(segs[1] & 0x7f).toBe(0x06); // 1
+    expect(segs[2]).toBe(0x3f); // 0
+    expect(segs[3]).toBe(0x6d); // 5
+    await h.stop();
+  });
+
+  it('neopixel-ring : les 12 LEDs affichent des couleurs différentes', async () => {
+    const h = startProject(byId('neopixel-ring'));
+    await h.runFor(200);
+    const pixels: number[] = h.state('ring').pixels;
+    expect(pixels).toHaveLength(12);
+    expect(new Set(pixels).size).toBeGreaterThan(6);
+    await h.stop();
+  });
+
+  it('ultrasonic-parking : mesure la distance et bipe près d’un obstacle', async () => {
+    const h = startProject(byId('ultrasonic-parking'));
+    await h.runFor(300);
+    expect(h.serial).toContain('Distance : 100.0 cm');
+    h.sim.setInput('sonar', 'distance', 20);
+    let beeped = false;
+    for (let i = 0; i < 40 && !beeped; i++) {
+      await h.runFor(10);
+      beeped = h.state('bz1').frequency === 1000;
+    }
+    expect(beeped).toBe(true);
+    expect(h.serial).toContain('Distance : 20.0 cm');
+    await h.stop();
+  });
+
+  it('pir-light : le relais allume la lampe pendant 5 s', async () => {
+    const h = startProject(byId('pir-light'));
+    await h.runFor(100);
+    expect(h.state('relay1').on).toBe(false);
+    expect(h.state<LedState>('lamp').brightness).toBe(0);
+    h.sim.setInput('pir1', 'motion', true);
+    await h.runFor(100);
+    expect(h.state('relay1').on).toBe(true);
+    expect(h.state<LedState>('lamp').brightness).toBeGreaterThan(0.5);
+    h.sim.setInput('pir1', 'motion', false);
+    await h.runFor(5200);
+    expect(h.state('relay1').on).toBe(false);
+    expect(h.state<LedState>('lamp').brightness).toBe(0);
+    expect(h.serial).toContain('lumière OFF');
+    await h.stop();
+  });
+
+  it('smart-irrigation : la pompe tourne quand le sol est sec', async () => {
+    const h = startProject(byId('smart-irrigation'));
+    await h.runFor(1100);
+    expect(h.state('pump').rpm).toBe(0);
+    h.sim.setInput('soil', 'moisture', 10);
+    await h.runFor(1100);
+    expect(h.state('pump').rpm).toBeGreaterThan(100);
+    h.sim.setInput('soil', 'moisture', 80);
+    await h.runFor(1100);
+    expect(h.state('pump').rpm).toBe(0);
+    expect(h.serial).toContain('pompe OFF');
+    await h.stop();
+  });
+
+  it('gas-alarm : alarme au-delà du seuil', async () => {
+    const h = startProject(byId('gas-alarm'));
+    await h.runFor(1600);
+    expect(h.state('bz1').frequency).toBe(0);
+    h.sim.setInput('gas', 'ppm', 3000);
+    await h.runFor(600);
+    expect(h.state('gas').alarm).toBe(true);
+    expect(h.serial).toContain('ALERTE');
+    await h.stop();
+  });
+});

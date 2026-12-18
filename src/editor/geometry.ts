@@ -67,6 +67,11 @@ export function routeWire(
   const [a, b] = ends;
   if (!a || !b) return undefined;
   if (points.length) return [a.pos, a.stub, ...points, b.stub, b.pos];
+  // Sorties perpendiculaires : un seul coude (« L »).
+  if (a.horizontal !== b.horizontal) {
+    const corner = a.horizontal ? { x: b.stub.x, y: a.stub.y } : { x: a.stub.x, y: b.stub.y };
+    return [a.pos, a.stub, corner, b.stub, b.pos];
+  }
   const mid: Point[] = a.horizontal
     ? [
         { x: (a.stub.x + b.stub.x) / 2, y: a.stub.y },
@@ -97,6 +102,14 @@ export function projectBounds(project: Project) {
     minY = Math.min(minY, cy - h / 2);
     maxX = Math.max(maxX, cx + w / 2);
     maxY = Math.max(maxY, cy + h / 2);
+  }
+  for (const wire of project.wires) {
+    for (const pt of wire.points ?? []) {
+      minX = Math.min(minX, pt.x);
+      minY = Math.min(minY, pt.y);
+      maxX = Math.max(maxX, pt.x);
+      maxY = Math.max(maxY, pt.y);
+    }
   }
   if (!Number.isFinite(minX)) return { x: 0, y: 0, width: 400, height: 300 };
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
