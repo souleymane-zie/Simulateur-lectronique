@@ -4,7 +4,7 @@ Chaque tâche a un identifiant, une taille indicative (S ≤ ½ jour, M ≤ 2 jo
 fichiers concernés et des critères d'acceptation. Les tâches d'un même lot sont **indépendantes**
 sauf mention contraire : plusieurs agents peuvent travailler en parallèle.
 
-**Règle** : une tâche = une branche = une PR. Cochez la case dans la PR qui la termine.
+**Règle** : une tâche = une branche = une PR. Cochez la case dans la PR qui la termine. `[~]` = partiellement fait.
 
 ## Lot 0 — Socle (fait)
 
@@ -15,6 +15,14 @@ sauf mention contraire : plusieurs agents peuvent travailler en parallèle.
 - [x] Éditeur : palette, glisser-déposer, fils avec coudes, rotation, zoom, inspecteur
 - [x] 10 composants, 10 exemples testés, moniteur série bidirectionnel, son des buzzers
 - [x] CI (typecheck, lint, tests, build)
+
+## Lot 0b — Modules IoT (fait)
+
+- [x] Afficheurs : OLED SSD1306, LCD 16×2 I2C, TM1637, anneau NeoPixel
+- [x] Capteurs : HC-SR04, PIR, humidité du sol, gaz MQ-2, BMP280
+- [x] Actionneurs : relais, moteur DC + pont en H
+- [x] Bibliothèques : Wire, Adafruit_SSD1306/GFX, LiquidCrystal_I2C, TM1637Display, Adafruit_NeoPixel, Adafruit_BMP280, pulseIn
+- [x] 8 exemples IoT testés
 
 ## Lot 1 — Expérience d'édition
 
@@ -42,27 +50,33 @@ Suivre `docs/ADDING_A_PART.md` ; chaque composant avec un exemple et un test.
 - [ ] **P1 (S) Interrupteur à glissière** et **interrupteur DIP**.
 - [ ] **P2 (M) Afficheur 7 segments** (1 digit cathode/anode commune), puis 4 digits.
 - [ ] **P3 (M) Barre de LEDs / bargraph 10 segments**.
-- [ ] **P4 (L) Écran OLED SSD1306 I2C** (128×64) : classe `Adafruit_SSD1306` +
+- [x] **P4 (L) Écran OLED SSD1306 I2C** (128×64) : classe `Adafruit_SSD1306` +
       `Adafruit_GFX` minimale (texte, pixels, lignes, rectangles), rendu canvas. Nécessite R1.
-- [ ] **P5 (L) LCD 16×2 I2C** (`LiquidCrystal_I2C`). Nécessite R1.
-- [ ] **P6 (M) Capteur ultrason HC-SR04** (`pulseIn` sur ECHO, distance réglable). Nécessite R3.
-- [ ] **P7 (S) Capteur PIR (HC-SR501)** : sortie numérique, bouton « mouvement ».
-- [ ] **P8 (M) Bande NeoPixel WS2812** (`Adafruit_NeoPixel`), rendu des couleurs.
-- [ ] **P9 (S) Relais 1 canal** avec LED d'état et contact simulé (COM/NO/NC).
-- [ ] **P10 (M) Moteur DC + driver L298N / pont en H**, vitesse selon PWM.
+- [x] **P5 (L) LCD 16×2 I2C** (`LiquidCrystal_I2C`). Nécessite R1.
+- [x] **P6 (M) Capteur ultrason HC-SR04** (`pulseIn` sur ECHO, distance réglable). Nécessite R3.
+- [x] **P7 (S) Capteur PIR (HC-SR501)** : sortie numérique, bouton « mouvement ».
+- [x] **P8 (M) Bande NeoPixel WS2812** (`Adafruit_NeoPixel`), rendu des couleurs.
+- [x] **P9 (S) Relais 1 canal** avec LED d'état et contact simulé (COM/NO/NC).
+- [x] **P10 (M) Moteur DC + driver L298N / pont en H**, vitesse selon PWM.
 - [ ] **P11 (S) Joystick analogique** (2 axes + bouton).
 - [ ] **P12 (M) Clavier matriciel 4×4** (`Keypad`) — nécessite une simulation des
       connexions ligne/colonne (interrupteurs dans `stamp`).
 - [ ] **P13 (S) Capteur de température analogique (LM35 / thermistance NTC)**.
+- [ ] **P14 (M) Capteur DS18B20** (OneWire + DallasTemperature).
+- [ ] **P15 (M) Moteur pas à pas 28BYJ-48 + ULN2003** (`Stepper`, `AccelStepper`).
+- [ ] **P16 (M) Accéléromètre/gyroscope MPU6050** (I2C, `Adafruit_MPU6050`).
+- [ ] **P17 (S) Capteur de pluie / niveau d'eau** (analogique + DOUT), **capteur de flamme**.
+- [ ] **P18 (M) Lecteur RFID RC522** (SPI) — nécessite un bus SPI.
+- [ ] **P19 (M) Écran TFT ILI9341** (SPI, `Adafruit_ILI9341`).
 
 ## Lot 3 — Runtime / langage
 
-- [ ] **R1 (M) Bibliothèque `Wire` (I2C) au niveau bus** : `Wire.begin(sda, scl)`,
-      `beginTransmission/write/endTransmission/requestFrom/read`, routage vers les composants
-      I2C reliés à SDA/SCL via `findPeripheral` et un registre d'adresses.
+- [~] **R1 (M) Bibliothèque `Wire` (I2C) au niveau bus** — fait : choix des broches, scanner, modules au niveau bibliothèque ; reste : échanges octet par octet : `Wire.begin(sda, scl)`,
+  `beginTransmission/write/endTransmission/requestFrom/read`, routage vers les composants
+  I2C reliés à SDA/SCL via `findPeripheral` et un registre d'adresses.
 - [ ] **R2 (M) Méthodes de `String`** : envelopper les chaînes dans une classe `ArduinoString`
       (`length()`, `toInt()`, `substring`, `indexOf`, `equals`, `concat`…).
-- [ ] **R3 (S) `pulseIn`, `shiftOut`, `shiftIn`**.
+- [~] **R3 (S) `pulseIn`, `shiftOut`, `shiftIn`** — fait : `pulseIn` (HC-SR04)
 - [ ] **R4 (M) Classes et structs utilisateur** dans le transpileur.
 - [ ] **R5 (S) Arithmétique entière fidèle** : troncature des affectations entières,
       débordement des `byte`/`int16_t`.

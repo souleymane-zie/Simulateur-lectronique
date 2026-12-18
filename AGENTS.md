@@ -32,6 +32,7 @@ src/
 │   │   ├── host.ts          #     interface McuHost : seul pont entre le code MCU et le circuit
 │   │   ├── esp32/           #     caractéristiques de l'ESP32 (GPIO, ADC, constantes)
 │   │   └── arduino/         #     transpileur C++→JS + runtime de l'API Arduino
+│   │       └── libs/        #       bibliothèques de modules (OLED, LCD, NeoPixel, BMP280, Wire…)
 │   └── sim/                 #   Simulator (relie GPIO ↔ circuit) et horloges (temps réel / virtuel)
 ├── parts/                   # Un dossier par composant : model.ts (pur) + view.tsx (SVG React)
 │   ├── models.ts            #   registre des modèles (chargé par le worker)
@@ -64,9 +65,12 @@ Flux d'exécution : UI → `SimClient` → **Worker** (`Simulator` + `SketchRunn
 ## Recettes fréquentes
 
 - **Ajouter un composant** → `docs/ADDING_A_PART.md` (modèle, vue, registres, test).
-- **Ajouter une fonction / bibliothèque Arduino** → `src/core/mcu/arduino/runtime.ts`
-  (`createApi`), classe à déclarer dans `LIBRARY_CLASSES` du transpileur, documenter dans
-  `docs/SKETCH_LANGUAGE.md`, tester dans `runtime.test.ts`.
+- **Ajouter une fonction Arduino** → `src/core/mcu/arduino/runtime.ts` (`createApi`), tester
+  dans `runtime.test.ts`.
+- **Ajouter une bibliothèque de module** (écran, capteur…) → un fichier dans
+  `src/core/mcu/arduino/libs/`, l'enregistrer dans `libs/index.ts` (`LIBRARY_CLASSES` et
+  `createLibraries`), tester dans `libs/libs.test.ts`. Documenter dans
+  `docs/SKETCH_LANGUAGE.md`.
 - **Ajouter un exemple** → nouveau fichier dans `src/examples/`, l'enregistrer dans
   `src/examples/index.ts`, ajouter un test de comportement dans `examples.test.ts`.
 - **Corriger une construction C++ non supportée** → `src/core/mcu/arduino/transpiler.ts` +

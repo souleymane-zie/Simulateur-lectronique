@@ -81,6 +81,20 @@ tableaux, `#define`, casts, littéraux caractère… Voir `SKETCH_LANGUAGE.md`.
 `loop()` en boucle. L'API (constantes, `Serial`, `Servo`, `DHT`, LEDC…) est construite dans
 `createApi()`. Les ISR d'interruption sont mises en file et exécutées aux points de préemption.
 
+### Bibliothèques de modules (`arduino/libs/`)
+
+Une bibliothèque par fichier (`ssd1306.ts`, `lcd.ts`, `tm1637.ts`, `neopixel.ts`, `bmp280.ts`,
+`wire.ts`…), enregistrée dans `libs/index.ts` (`LIBRARY_CLASSES` + `createLibraries`). Elles
+reçoivent un `LibContext` (`host`, `clock`, broches du bus I2C) et retrouvent le composant relié
+avec `host.findPeripheral(s)`. Les modules « intelligents » ne sont pas simulés bit à bit :
+
+- **entrée** : la bibliothèque lit `peripheral.inputs` (ex. pression du BMP280) ;
+- **sortie** : la bibliothèque écrit dans `peripheral.memory` (image de l'OLED, texte du LCD,
+  couleurs des NeoPixel) ; `model.read()` renvoie ces données dans l'état, la vue les dessine.
+
+`Simulator.snapshot()` recalcule toujours les états (même sans changement électrique) pour que
+ces écritures apparaissent.
+
 ### Horloges (`sim/clock.ts`)
 
 - `RealtimeClock` : `delay()` = `setTimeout`, `millis()` = temps réel ; `yield()` rend la main
@@ -91,6 +105,10 @@ tableaux, `#define`, casts, littéraux caractère… Voir `SKETCH_LANGUAGE.md`.
 ## 6. Les composants (`parts/`)
 
 Voir `ADDING_A_PART.md`. Contrat : `PartModel` (données, `stamp`, `read`) et `PartView` (SVG).
+
+**Composants à rétroaction** (relais) : l'état de la bobine dépend d'une tension qui n'est connue
+qu'après résolution. `read()` met à jour `memory` et appelle `ctx.requestResolve()` ; le
+Simulator relance alors `stamp` + résolution (5 fois au plus).
 Les entrées interactives (`inputsSchema`) sont pilotées soit directement sur le dessin (clic,
 molette), soit par le panneau « Contrôles » de l'inspecteur.
 

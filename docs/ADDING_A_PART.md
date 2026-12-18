@@ -53,9 +53,15 @@ Points d'attention :
 - **Entrées interactives** (bouton, capteur…) : `defaultInputs` + `inputsSchema`. Elles
   apparaissent dans le panneau « Contrôles » pendant la simulation.
 - **Périphérique « intelligent »** (capteur numérique, écran I2C…) : pas besoin de simuler le
-  protocole bit à bit. La bibliothèque côté runtime appelle
-  `host.findPeripheral(gpio, 'type', 'PIN')` pour trouver le composant relié et lire ses
-  `inputs` (voir la classe `DHT` dans `runtime.ts`).
+  protocole bit à bit. Écrivez une bibliothèque dans `src/core/mcu/arduino/libs/<nom>.ts`
+  (modèle : `bmp280.ts` pour un capteur, `ssd1306.ts` pour un écran), enregistrez-la dans
+  `libs/index.ts`. Elle trouve le composant avec `findI2c(ctx, 'type', adresse)` ou
+  `host.findPeripheral(gpio, 'type', 'PIN')`, lit ses `inputs` et écrit l'affichage dans
+  `peripheral.memory`, que `read()` renvoie à la vue.
+- **Rétroaction** (l'élément stampé dépend d'une tension, ex. relais) : `stamp` reçoit aussi
+  `memory` ; dans `read`, mettez `memory` à jour puis appelez `ctx.requestResolve()`.
+- **Conventions de broches** : `VCC`/`GND` pour l'alimentation (`isPowered()` s'en sert), `SDA`/
+  `SCL` pour l'I2C, et une prop `address` (select, ex. `'0x3C'`) pour les modules I2C.
 
 ## 2. La vue — `src/parts/seven-segment/view.tsx`
 

@@ -29,7 +29,8 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
   (`analogWrite`, LEDC), `tone`, interruptions, LED intégrée, moniteur série bidirectionnel.
 - **Simulation électrique réaliste** : solveur de circuit (loi d'Ohm, diodes), une LED sans
   résistance déclenche un avertissement de surintensité, ponts diviseurs, pull-ups…
-- **Sketchs Arduino** (sous-ensemble du C++) avec les bibliothèques `Servo` et `DHT`.
+- **Sketchs Arduino** (sous-ensemble du C++) avec les bibliothèques `Servo`, `DHT`, `Wire` (I2C),
+  `Adafruit_SSD1306`/GFX, `LiquidCrystal_I2C`, `TM1637Display`, `Adafruit_NeoPixel`, `Adafruit_BMP280`.
 - **Éditeur visuel** : glisser-déposer, fils colorés avec coudes, rotation, zoom, inspecteur
   de propriétés, contrôles interactifs pendant la simulation (bouton, potentiomètre, capteurs).
 - **Sauvegarde automatique**, import / export JSON.
@@ -48,12 +49,27 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
 | Servomoteur SG90       | `servo`         | —                                    |
 | DHT22 (temp./humidité) | `dht22`         | curseurs température et humidité     |
 | Photorésistance (LDR)  | `photoresistor` | curseur d'éclairement                |
+| Écran OLED SSD1306 I2C | `ssd1306`       | —                                    |
+| Écran LCD 16×2 I2C     | `lcd1602-i2c`   | —                                    |
+| Afficheur TM1637       | `tm1637`        | —                                    |
+| Anneau NeoPixel WS2812 | `neopixel-ring` | —                                    |
+| Ultrason HC-SR04       | `hc-sr04`       | curseur de distance                  |
+| Détecteur PIR          | `pir`           | case « mouvement détecté »           |
+| Humidité du sol        | `soil-moisture` | curseur d'humidité                   |
+| Gaz MQ-2               | `mq2`           | curseur de concentration (ppm)       |
+| Baromètre BMP280 I2C   | `bmp280`        | curseurs température et pression     |
+| Module relais          | `relay`         | —                                    |
+| Moteur DC + pont en H  | `dc-motor`      | —                                    |
 
 ## Exemples prêts à l'emploi
 
 Menu **📚 Exemples** : Blink · Bouton et LED · Variateur PWM au potentiomètre · Feu tricolore ·
 Veilleuse automatique (LDR) · Servomoteur piloté · Station météo DHT22 · Mélodie au buzzer ·
 Arc-en-ciel LED RVB (LEDC) · Compteur d'appuis par interruption.
+
+Exemples **IoT** : Station météo sur OLED · Baromètre BMP280 sur LCD I2C · Chronomètre TM1637 ·
+Anneau NeoPixel · Radar de recul HC-SR04 · Éclairage automatique PIR + relais · Arrosage
+automatique (humidité du sol + pompe) · Détecteur de gaz MQ-2.
 
 ## Documentation
 
