@@ -11,7 +11,8 @@ import { projectBounds, routeWire } from '../geometry';
 import type { Theme } from '../store';
 import { wireColor } from '../wireColors';
 import type { ViewInput } from './partTexture';
-import { buildPart, disposeTree, HOUSING_HEIGHT, type PartObject } from './parts3d';
+import { disposeTree, HOUSING_HEIGHT, type PartObject } from './common3d';
+import { buildPart } from './parts3d';
 
 /** Ce que la vue 3D lit de l'éditeur à chaque instantané de simulation. */
 export interface SimView {

@@ -3,32 +3,30 @@ import type { PartInstance } from '../../core/circuit/types';
 import { LED_COLORS, type LedColor } from '../../parts/led/model';
 import { resistorBands } from '../../parts/resistor/view';
 import type { PartModel } from '../../parts/types';
-import { drawPartTexture, stateKey, textureScale, type ViewInput } from './partTexture';
+import {
+  disposeTree,
+  HOUSING_HEIGHT,
+  labelTexture,
+  legs,
+  LiveTexture,
+  metalMat,
+  plasticMat,
+  type BuildContext,
+  type PartObject,
+} from './common3d';
+import { SENSOR_BUILDERS } from './sensors3d';
 
 /**
  * Modèles 3D des composants. Deux approches :
  *  - générique : la vue SVG du composant (identique au plan 2D, mise à jour en
  *    direct) sert de texture à une plaque découpée selon sa transparence, posée
  *    à plat (modules, cartes) ou debout (composants vus de face : DHT22, LDR…) ;
- *  - dédiée : LED, LED RVB, résistance et buzzer sont modélisés en volume.
+ *  - dédiée : LED, LED RVB, résistance, buzzer, servo, potentiomètre et
+ *    capteurs debout (DHT22, DS18B20, LDR — voir sensors3d.ts) sont modélisés en volume.
  * Des volumes complémentaires (blindage de l'ESP32, moteurs, transducteurs…)
  * donnent du relief aux modules.
  * Unités : 1 unité = 1 unité du plan 2D (≈ 0,2 mm). X → X, Y du plan → Z.
  */
-
-export interface PartObject {
-  root: THREE.Group;
-  /** Hauteur à laquelle se branche le connecteur d'un fil sur cette broche. */
-  pinBase(pin: string): number;
-  update(input: ViewInput): void;
-  /** Objets cliquables pendant la simulation (bouton poussoir). */
-  pickables: THREE.Object3D[];
-  dispose(): void;
-}
-
-export interface BuildContext {
-  anisotropy: number;
-}
 
 type Extra =
   /** Bloc dont le dessus reprend la texture (blindage, moteur…). */
@@ -47,7 +45,9 @@ type Extra =
   /** Capuchon de bouton poussoir (s'enfonce quand on appuie). */
   | { type: 'button'; cx: number; cy: number; r: number }
   /** Voyant (LED CMS) allumé quand le champ booléen `field` de l'état est vrai. */
-  | { type: 'indicator'; cx: number; cy: number; color: string; field: string };
+  | { type: 'indicator'; cx: number; cy: number; color: string; field: string }
+  /** Dôme à facettes (lentille de Fresnel du PIR), lueur quand `glowField` est vrai. */
+  | { type: 'dome'; cx: number; cy: number; r: number; glowField?: string };
 
 type Spec =
   | { kind: 'flat'; thickness: number; extras?: Extra[]; headers?: boolean }
@@ -105,9 +105,38 @@ const SPECS: Record<string, Spec> = {
     extras: [{ type: 'block', x: 52, y: 18, w: 40, h: 34, height: 34, color: '#9ea4ad', metal: true }],
   },
   potentiometer: { kind: 'potentiometer' },
-  dht22: { kind: 'standing', depth: 16 },
-  photoresistor: { kind: 'standing', depth: 5 },
-  ds18b20: { kind: 'standing', depth: 12 },
+  // Capteurs en module : relief du composant principal et voyants.
+  pir: {
+    kind: 'flat',
+    thickness: 8,
+    extras: [{ type: 'dome', cx: 30, cy: 40, r: 19, glowField: 'motion' }],
+  },
+  mq2: {
+    kind: 'flat',
+    thickness: 8,
+    extras: [
+      // Socle en bakélite puis capot métallique grillagé (le dessus reprend la grille).
+      { type: 'disc', cx: 35, cy: 36, r: 22, height: 7, color: '#7a4e24' },
+      { type: 'disc', cx: 35, cy: 36, r: 17, height: 30, color: '#c3c7cd', metal: true },
+      { type: 'indicator', cx: 10, cy: 64, color: '#ff3030', field: 'powered' },
+      { type: 'indicator', cx: 60, cy: 64, color: '#ff3030', field: 'alarm' },
+    ],
+  },
+  bmp280: {
+    kind: 'flat',
+    thickness: 6,
+    extras: [{ type: 'block', x: 22, y: 12, w: 14, h: 12, height: 3.5, color: '#c9ccd1', metal: true }],
+  },
+  mpu6050: {
+    kind: 'flat',
+    thickness: 6,
+    extras: [{ type: 'block', x: 26, y: 12, w: 16, h: 16, height: 3, color: '#1c1c1c' }],
+  },
+  'soil-moisture': {
+    kind: 'flat',
+    thickness: 5,
+    extras: [{ type: 'block', x: 6, y: 10, w: 28, h: 18, height: 4, color: '#202020' }],
+  },
   led: { kind: 'led' },
   'rgb-led': { kind: 'rgb-led' },
   resistor: { kind: 'resistor' },
@@ -115,92 +144,6 @@ const SPECS: Record<string, Spec> = {
 };
 
 const DEFAULT_SPEC: Spec = { kind: 'flat', thickness: 8 };
-
-/** Hauteur du connecteur Dupont au bout des fils. */
-export const HOUSING_HEIGHT = 22;
-
-const metalMat = (color: string, roughness = 0.35) =>
-  new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness });
-const plasticMat = (color: string, roughness = 0.6) =>
-  new THREE.MeshStandardMaterial({ color, metalness: 0, roughness });
-
-/** Libère géométries, matériaux et textures d'un sous-arbre. */
-export function disposeTree(root: THREE.Object3D) {
-  const textures = new Set<THREE.Texture>();
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
-    const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
-    for (const m of mats) {
-      for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
-      m.dispose();
-    }
-    if (mesh.customDepthMaterial) mesh.customDepthMaterial.dispose();
-  });
-  textures.forEach((t) => t.dispose());
-}
-
-/** Texture vivante d'un composant : redessinée quand son état change (au plus ~20 fois/s). */
-class LiveTexture {
-  readonly canvas = document.createElement('canvas');
-  readonly texture: THREE.CanvasTexture;
-  private readonly clones: THREE.Texture[] = [];
-  private lastKey = '';
-  private pending: ViewInput | null = null;
-  private busy = false;
-  private disposed = false;
-
-  constructor(
-    private readonly model: PartModel,
-    ctx: BuildContext,
-  ) {
-    const s = textureScale(model);
-    this.canvas.width = Math.round(model.width * s);
-    this.canvas.height = Math.round(model.height * s);
-    this.texture = new THREE.CanvasTexture(this.canvas);
-    this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = ctx.anisotropy;
-  }
-
-  /** Copie de la texture limitée à une zone du composant (pour le dessus d'un volume). */
-  crop(x: number, y: number, w: number, h: number) {
-    const t = this.texture.clone();
-    t.repeat.set(w / this.model.width, h / this.model.height);
-    t.offset.set(x / this.model.width, 1 - (y + h) / this.model.height);
-    this.clones.push(t);
-    return t;
-  }
-
-  update(input: ViewInput) {
-    const key = stateKey(input);
-    if (key === this.lastKey) return;
-    this.lastKey = key;
-    this.pending = input;
-    void this.pump();
-  }
-
-  private async pump() {
-    if (this.busy || !this.pending || this.disposed) return;
-    this.busy = true;
-    const input = this.pending;
-    this.pending = null;
-    try {
-      await drawPartTexture(this.canvas, this.model, input);
-      if (this.disposed) return;
-      this.texture.needsUpdate = true;
-      for (const c of this.clones) c.needsUpdate = true;
-    } catch {
-      /* image SVG non décodable : on garde la précédente */
-    }
-    await new Promise((r) => setTimeout(r, 50));
-    this.busy = false;
-    void this.pump();
-  }
-
-  dispose() {
-    this.disposed = true;
-  }
-}
 
 /** Empilement de plans découpés (alphaTest) : donne une épaisseur à un dessin. */
 function layeredCutout(
@@ -261,7 +204,7 @@ function buildGeneric(
   const pickables: THREE.Object3D[] = [];
   let pressCap: THREE.Mesh | undefined;
   let capTop = 0;
-  const indicators: { mat: THREE.MeshStandardMaterial; field: string }[] = [];
+  const indicators: { mat: THREE.MeshStandardMaterial; field: string; level?: number }[] = [];
 
   if (spec.kind === 'standing') {
     const cut = layeredCutout(live.texture, w, h, spec.depth, true);
@@ -303,6 +246,28 @@ function buildGeneric(
         cyl.position.y = t + extra.height / 2;
         cyl.castShadow = cyl.receiveShadow = true;
         root.add(cyl);
+      } else if (extra.type === 'dome') {
+        const white = new THREE.MeshPhysicalMaterial({
+          color: '#f3f3ec',
+          roughness: 0.55,
+          sheen: 0.4,
+          emissive: '#ff3a2a',
+          emissiveIntensity: 0,
+          flatShading: true,
+        });
+        const p = local(extra.cx, extra.cy);
+        const side = extra.r * 2 + 6;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(side, 4, side), plasticMat('#f0f0ea', 0.6));
+        frame.position.set(p.x, t + 2, p.z);
+        // Peu de segments : les facettes évoquent la lentille de Fresnel.
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(extra.r, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+          white,
+        );
+        dome.position.set(p.x, t + 4, p.z);
+        for (const m of [frame, dome]) m.castShadow = m.receiveShadow = true;
+        if (extra.glowField) indicators.push({ mat: white, field: extra.glowField, level: 0.5 });
+        root.add(frame, dome);
       } else if (extra.type === 'indicator') {
         const mat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(extra.color).multiplyScalar(0.35),
@@ -356,27 +321,13 @@ function buildGeneric(
       live.update(input);
       if (pressCap) pressCap.position.y = capTop + (input.inputs.pressed ? 0.5 : 3);
       const state = input.state as Record<string, unknown> | undefined;
-      for (const ind of indicators) ind.mat.emissiveIntensity = state?.[ind.field] ? 8 : 0;
+      for (const ind of indicators) ind.mat.emissiveIntensity = state?.[ind.field] ? (ind.level ?? 8) : 0;
     },
     dispose() {
       live.dispose();
       disposeTree(root);
     },
   };
-}
-
-/** Pattes métalliques verticales, du sol jusqu'à `height`. */
-function legs(xs: number[], z: number, height: number) {
-  const g = new THREE.Group();
-  const mat = metalMat('#c0c4c8', 0.3);
-  const geo = new THREE.CylinderGeometry(0.9, 0.9, height, 8);
-  for (const x of xs) {
-    const leg = new THREE.Mesh(geo, mat);
-    leg.position.set(x, height / 2, z);
-    leg.castShadow = true;
-    g.add(leg);
-  }
-  return g;
 }
 
 /** LED 5 mm (ou LED RVB) debout sur ses pattes, avec lumière et halo. */
@@ -520,26 +471,6 @@ function buildBuzzer(model: PartModel): PartObject {
   return { root, pickables: [], pinBase: () => 0, update() {}, dispose: () => disposeTree(root) };
 }
 
-/** Étiquette imprimée (texture canvas) pour le dessus d'un boîtier. */
-function labelTexture(lines: string[], bg: string, fg: string, w = 256, h = 128) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext('2d')!;
-  g.fillStyle = bg;
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = fg;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  lines.forEach((line, i) => {
-    g.font = `${i === 0 ? 'bold ' : ''}${i === 0 ? 30 : 22}px system-ui, sans-serif`;
-    g.fillText(line, w / 2, (h * (i + 1)) / (lines.length + 1));
-  });
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 /**
  * Servomoteur SG90 : boîtier bleu avec pattes de fixation, bossage et palonnier
  * blanc qui tourne selon l'angle simulé ; câble trois fils vers les broches.
@@ -675,10 +606,18 @@ function buildPotentiometer(part: PartInstance, model: PartModel): PartObject {
   };
 }
 
+/** Vrai si le composant a un modèle 3D dédié (et pas seulement la plaque générique). */
+export function has3dModel(type: string): boolean {
+  return type in SENSOR_BUILDERS || type in SPECS;
+}
+
 export function buildPart(part: PartInstance, model: PartModel, ctx: BuildContext): PartObject {
   const spec = SPECS[part.type] ?? DEFAULT_SPEC;
+  const sensor = SENSOR_BUILDERS[part.type];
   let obj: PartObject;
-  if (spec.kind === 'led' || spec.kind === 'rgb-led') obj = buildLed(part, model, spec.kind === 'rgb-led');
+  if (sensor) obj = sensor(part, model, ctx);
+  else if (spec.kind === 'led' || spec.kind === 'rgb-led')
+    obj = buildLed(part, model, spec.kind === 'rgb-led');
   else if (spec.kind === 'resistor') obj = buildResistor(part, model);
   else if (spec.kind === 'buzzer') obj = buildBuzzer(model);
   else if (spec.kind === 'servo') obj = buildServo(model);

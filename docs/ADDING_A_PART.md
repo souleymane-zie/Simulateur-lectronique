@@ -95,7 +95,10 @@ appelez `e.stopPropagation()` (voir `pushbutton/view.tsx`, `potentiometer/view.t
 **Vue 3D** : rien à faire, le composant y apparaît automatiquement (sa vue SVG posée à plat
 comme un module, avec des picots). Pour un rendu plus fidèle, ajoutez une entrée à `SPECS`
 dans `src/editor/scene3d/parts3d.ts` : `standing` pour un dessin vu de face (pattes en bas),
-`thickness` pour l'épaisseur, `extras` pour des volumes (bloc, cylindre, capuchon).
+`thickness` pour l'épaisseur, `extras` pour des volumes (bloc, cylindre, dôme, voyant,
+capuchon). Un capteur vu de face peut aussi avoir un modèle dédié dans `sensors3d.ts`
+(`SENSOR_BUILDERS`). Tout capteur (`category: 'sensor'`) doit avoir un modèle 3D :
+`parts3d.test.ts` le vérifie.
 
 ## 4. Les tests et un exemple
 

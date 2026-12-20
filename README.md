@@ -37,7 +37,8 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
   cliquez un capteur, puis réglez sa valeur au curseur ou au clavier — valeurs négatives et
   virgule décimale acceptées).
 - **Vue 3D réaliste** (bouton **2D / 3D**) : le montage sur une table d'atelier, LED qui
-  éclairent, écrans animés, fils Dupont, ombres ; rotation et zoom à la souris, clic sur un
+  éclairent, écrans animés, capteurs, servo, potentiomètre et relais modélisés en volume,
+  fils Dupont, ombres ; rotation et zoom à la souris, clic sur un
   composant pour afficher ses contrôles.
 - **Mode clair / sombre** (bouton ☀️/🌙), mémorisé dans le navigateur.
 - **Sauvegarde automatique**, import / export JSON.

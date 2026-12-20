@@ -129,6 +129,10 @@ molette), soit par le panneau « Contrôles » de l'inspecteur.
   - `parts3d.ts` : volume de chaque composant. Générique : la texture découpée selon sa
     transparence et empilée pour donner une épaisseur, posée à plat (modules) ou debout
     (composants vus de face). Dédié : LED (avec lumière et halo), LED RVB, résistance, buzzer, servo (palonnier qui suit l'angle), potentiomètre (bouton réglable par glissement vertical pendant la simulation).
+    Volumes complémentaires des modules capteurs : dôme du PIR, capot du MQ-2, puces.
+  - `sensors3d.ts` : capteurs debout (DHT22, DS18B20, photorésistance) en volume, face avant
+    texturée en direct, surélevés sur leurs pattes pour que les fils passent dessous.
+  - `common3d.ts` : briques partagées (matériaux, texture vivante, pattes, étiquettes).
     Volumes complémentaires (`SPECS`) : blindage de l'ESP32, moteurs, transducteurs, capuchon
     de bouton (cliquable pendant la simulation).
   - `world.ts` : scène (table quadrillée, éclairage, ombres, environnement, halo « bloom »),
