@@ -1,7 +1,52 @@
+import { useState } from 'react';
 import { partModels } from '../parts/models';
+import { clamp, parseNumber } from './numberInput';
 import type { FieldSchema } from '../parts/types';
 import { WIRE_COLORS } from './wireColors';
 import { useEditor } from './store';
+
+/**
+ * Champ numérique saisi au clavier. Le texte en cours est gardé localement : une
+ * saisie incomplète (« - », champ vide) n'est jamais envoyée, et une valeur hors
+ * limites n'est appliquée (ramenée dans les limites) qu'en validant (Entrée ou
+ * sortie du champ).
+ */
+function NumberInput({
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  onChange: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const n = draft === null ? undefined : parseNumber(draft);
+    if (n !== undefined && n !== value) onChange(clamp(n, min, max));
+    setDraft(null);
+  };
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      className="number-input"
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = parseNumber(e.target.value);
+        if (n !== undefined && n === clamp(n, min, max)) onChange(n);
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+    />
+  );
+}
 
 function Field({
   field,
@@ -39,14 +84,7 @@ function Field({
               onChange={(e) => onChange(Number(e.target.value))}
             />
           )}
-          <input
-            type="number"
-            min={field.min}
-            max={field.max}
-            step={field.step ?? 'any'}
-            value={Number(value)}
-            onChange={(e) => onChange(Number(e.target.value))}
-          />
+          <NumberInput value={Number(value)} min={field.min} max={field.max} onChange={onChange} />
           {field.unit && <small>{field.unit}</small>}
         </span>
       );

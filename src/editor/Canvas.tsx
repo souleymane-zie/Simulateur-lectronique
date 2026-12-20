@@ -183,6 +183,9 @@ export function Canvas() {
                 key={part.id}
                 transform={`translate(${part.x} ${part.y}) rotate(${part.rotation ?? 0} ${model.width / 2} ${model.height / 2})`}
                 onPointerDown={(e) => onPartDown(e, part)}
+                // Pendant la simulation, un clic sélectionne aussi les composants qui gèrent
+                // eux-mêmes la souris (potentiomètre, bouton) : leurs contrôles s'affichent.
+                onPointerDownCapture={() => running && actions.select({ kind: 'part', id: part.id })}
                 className="part"
               >
                 {selected && (

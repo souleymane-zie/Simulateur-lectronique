@@ -33,9 +33,12 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
   `Adafruit_SSD1306`/GFX, `LiquidCrystal_I2C`, `TM1637Display`, `Adafruit_NeoPixel`, `Adafruit_BMP280`,
   `OneWire` + `DallasTemperature`, `Stepper`, `AccelStepper`, `Adafruit_MPU6050`.
 - **Éditeur visuel** : glisser-déposer, fils colorés avec coudes, rotation, zoom, inspecteur
-  de propriétés, contrôles interactifs pendant la simulation (bouton, potentiomètre, capteurs).
+  de propriétés, contrôles interactifs pendant la simulation (bouton, potentiomètre, capteurs :
+  cliquez un capteur, puis réglez sa valeur au curseur ou au clavier — valeurs négatives et
+  virgule décimale acceptées).
 - **Vue 3D réaliste** (bouton **2D / 3D**) : le montage sur une table d'atelier, LED qui
-  éclairent, écrans animés, fils Dupont, ombres ; rotation et zoom à la souris.
+  éclairent, écrans animés, fils Dupont, ombres ; rotation et zoom à la souris, clic sur un
+  composant pour afficher ses contrôles.
 - **Mode clair / sombre** (bouton ☀️/🌙), mémorisé dans le navigateur.
 - **Sauvegarde automatique**, import / export JSON.
 

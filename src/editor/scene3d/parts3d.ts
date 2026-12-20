@@ -689,5 +689,6 @@ export function buildPart(part: PartInstance, model: PartModel, ctx: BuildContex
   pivot.position.set(part.x + model.width / 2, 0, part.y + model.height / 2);
   pivot.rotation.y = (-(part.rotation ?? 0) * Math.PI) / 180;
   pivot.add(obj.root);
+  pivot.userData = { partId: part.id };
   return { ...obj, root: pivot };
 }

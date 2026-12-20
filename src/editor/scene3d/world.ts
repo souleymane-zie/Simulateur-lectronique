@@ -87,6 +87,8 @@ export class World {
     private readonly container: HTMLElement,
     theme: Theme,
     private readonly setInput: (partId: string, key: string, value: unknown) => void,
+    /** Clic (sans glisser) sur un composant, ou sur le vide (`null`). */
+    private readonly onSelect: (partId: string | null) => void = () => {},
   ) {
     this.theme = theme;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -289,14 +291,36 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
-  private readonly onPointerDown = (e: PointerEvent) => {
-    if (!this.sim.running || e.button !== 0) return;
+  /** Position du dernier appui, pour distinguer un clic d'une rotation de la caméra. */
+  private downAt?: { x: number; y: number };
+
+  private aim(e: PointerEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       -((e.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
+  }
+
+  /** Composant sous le pointeur (le groupe de chaque composant porte `userData.partId`). */
+  private partAt(e: PointerEvent): string | null {
+    this.aim(e);
+    const roots = [...this.objects.values()].map((o) => o.root);
+    for (const hit of this.raycaster.intersectObjects(roots, true)) {
+      for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+        const id = (o.userData as { partId?: string }).partId;
+        if (id && this.objects.has(id)) return id;
+      }
+    }
+    return null;
+  }
+
+  private readonly onPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    this.downAt = { x: e.clientX, y: e.clientY };
+    if (!this.sim.running) return;
+    this.aim(e);
     const pickables = [...this.objects.values()].flatMap((o) => o.pickables);
     const hit = this.raycaster.intersectObjects(pickables, false)[0];
     const data = hit?.object.userData as
@@ -324,7 +348,16 @@ export class World {
     this.setInput(d.partId, d.key, Math.round(v * 1000) / 1000);
   };
 
-  private readonly onPointerUp = () => {
+  private readonly onPointerUp = (e: PointerEvent) => {
+    const down = this.downAt;
+    this.downAt = undefined;
+    if (
+      down &&
+      e.target === this.renderer.domElement &&
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5
+    ) {
+      this.onSelect(this.partAt(e));
+    }
     if (this.dragging) {
       this.dragging = undefined;
       this.controls.enabled = true;

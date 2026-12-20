@@ -22,8 +22,13 @@ export default function Scene3D() {
   const framed = useRef<number | null>(null);
 
   useEffect(() => {
-    const w = new World(host.current!, useEditor.getState().theme, (id, key, value) =>
-      useEditor.getState().setInput(id, key, value),
+    const w = new World(
+      host.current!,
+      useEditor.getState().theme,
+      (id, key, value) => useEditor.getState().setInput(id, key, value),
+      // Un clic sur un composant le sélectionne : ses propriétés et, pendant la
+      // simulation, ses contrôles (valeurs des capteurs) s'affichent à gauche.
+      (id) => useEditor.getState().select(id ? { kind: 'part', id } : null),
     );
     world.current = w;
     const unsubscribe = useEditor.subscribe((s, prev) => {
@@ -65,7 +70,9 @@ export default function Scene3D() {
           ▭
         </button>
       </div>
-      <div className="scene3d-help">Glisser : tourner · Clic droit : déplacer · Molette : zoom</div>
+      <div className="scene3d-help">
+        Clic : sélectionner (contrôles à gauche) · Glisser : tourner · Clic droit : déplacer · Molette : zoom
+      </div>
     </div>
   );
 }
