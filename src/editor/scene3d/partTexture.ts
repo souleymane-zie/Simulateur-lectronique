@@ -50,13 +50,22 @@ export function textureScale(model: PartModel) {
   return Math.min(4, 2048 / Math.max(model.width, model.height));
 }
 
-export async function drawPartTexture(canvas: HTMLCanvasElement, model: PartModel, input: ViewInput) {
+export async function drawPartTexture(
+  canvas: HTMLCanvasElement,
+  model: PartModel,
+  input: ViewInput,
+  background?: string,
+) {
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(partSvg(model, input))}`;
   await img.decode();
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 }
 

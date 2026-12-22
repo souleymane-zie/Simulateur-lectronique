@@ -45,8 +45,8 @@ export function Esp32DevkitView({ state, running }: PartViewProps<object, { buil
         D2
       </text>
       {/* Boutons EN / BOOT et port USB */}
-      <rect x={16} y={258} width={12} height={9} rx={1} fill="#ccc" />
-      <rect x={112} y={258} width={12} height={9} rx={1} fill="#ccc" />
+      <rect x={34} y={269} width={12} height={9} rx={1} fill="#ccc" />
+      <rect x={94} y={269} width={12} height={9} rx={1} fill="#ccc" />
       <rect x={52} y={272} width={36} height={18} rx={2} fill="#9da3ab" stroke="#6d737c" />
     </g>
   );

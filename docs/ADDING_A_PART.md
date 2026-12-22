@@ -92,13 +92,14 @@ appelez `e.stopPropagation()` (voir `pushbutton/view.tsx`, `potentiometer/view.t
 
 `src/parts/registry.test.ts` échoue si l'un des deux manque.
 
-**Vue 3D** : rien à faire, le composant y apparaît automatiquement (sa vue SVG posée à plat
-comme un module, avec des picots). Pour un rendu plus fidèle, ajoutez une entrée à `SPECS`
-dans `src/editor/scene3d/parts3d.ts` : `standing` pour un dessin vu de face (pattes en bas),
-`thickness` pour l'épaisseur, `extras` pour des volumes (bloc, cylindre, dôme, voyant,
-capuchon). Un capteur vu de face peut aussi avoir un modèle dédié dans `sensors3d.ts`
-(`SENSOR_BUILDERS`). Tout capteur (`category: 'sensor'`) doit avoir un modèle 3D :
-`parts3d.test.ts` le vérifie.
+**Vue 3D** : le composant y apparaît automatiquement sur une plaque par défaut. Pour un rendu
+fidèle, ajoutez une entrée à `MODULES` dans `src/editor/scene3d/parts3d.ts` : `board` (contour
+de la plaque dans le plan), `color`, `pins` (type de barrette) et `extras` (puces, écran,
+voyants…). Un composant qui n'est pas un module a son propre constructeur (`BUILDERS`, ou
+`SENSOR_BUILDERS` pour un capteur debout) ; il renvoie un `connector(broche)` qui dit où et
+dans quel sens se branche le fil. Tout capteur (`category: 'sensor'`) doit avoir un modèle 3D :
+`parts3d.test.ts` le vérifie. Laissez environ 60 unités entre deux broches reliées qui se font
+face : chaque connecteur en occupe 22.
 
 ## 4. Les tests et un exemple
 

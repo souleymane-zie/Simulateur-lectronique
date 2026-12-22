@@ -5,14 +5,14 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import type { Project } from '../../core/circuit/types';
+import type { PinRef, Project } from '../../core/circuit/types';
 import { partModels } from '../../parts/models';
-import { projectBounds, routeWire } from '../geometry';
 import type { Theme } from '../store';
 import { wireColor } from '../wireColors';
 import type { ViewInput } from './partTexture';
-import { disposeTree, HOUSING_HEIGHT, type PartObject } from './common3d';
+import { disposeTree, HOUSING_LENGTH, type PartObject } from './common3d';
 import { buildPart } from './parts3d';
+import { WIRE_RADIUS, WireRouter, type Obstacle, type WireEnd } from './wiring3d';
 
 /** Ce que la vue 3D lit de l'éditeur à chaque instantané de simulation. */
 export interface SimView {
@@ -27,8 +27,8 @@ const THEMES: Record<
   Theme,
   { background: string; table: string; grid: string; sky: string; ground: string }
 > = {
-  dark: { background: '#171b22', table: '#232933', grid: '#313947', sky: '#dfe6ff', ground: '#1a1d24' },
-  light: { background: '#eef1f5', table: '#dfe3e9', grid: '#cdd3dc', sky: '#ffffff', ground: '#b9c0ca' },
+  dark: { background: '#262c36', table: '#3d4552', grid: '#4f5968', sky: '#dfe6ff', ground: '#1a1d24' },
+  light: { background: '#eef1f5', table: '#d3d8df', grid: '#c0c7d1', sky: '#ffffff', ground: '#b9c0ca' },
 };
 
 /** Texture de tapis d'atelier : quadrillage tous les 20 unités, comme le plan 2D. */
@@ -55,6 +55,21 @@ function matTexture(theme: Theme) {
   return t;
 }
 
+/** Boîte englobante des seuls maillages (sans lumières ni halos). */
+function solidBox(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) box.union(new THREE.Box3().setFromObject(o));
+  });
+  return box;
+}
+
+function footprint(root: THREE.Object3D): Obstacle {
+  const { min, max } = solidBox(root);
+  return { minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z, top: max.y };
+}
+
 /**
  * Scène three.js de la vue 3D : table, composants, fils (avec connecteurs
  * Dupont), éclairage, ombres et halo des LED. Reconstruite quand le projet
@@ -67,8 +82,8 @@ export class World {
   private readonly controls: OrbitControls;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 2.2);
-  private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 0.9);
+  private readonly sun = new THREE.DirectionalLight(0xfff6ea, 2.6);
+  private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 0.35);
   private readonly content = new THREE.Group();
   private table?: THREE.Mesh;
   private objects = new Map<string, PartObject>();
@@ -83,6 +98,10 @@ export class World {
   private dragging?: { partId: string; key: string; y0: number; v0: number };
   private center = new THREE.Vector3();
   private radius = 500;
+  private bounds = new THREE.Box3();
+  /** Boîtes englobantes des composants et connecteurs (cadrage). */
+  private boxes: THREE.Box3[] = [];
+  private lastFrame = 0;
 
   constructor(
     private readonly container: HTMLElement,
@@ -96,20 +115,20 @@ export class World {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
     container.appendChild(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.38;
     pmrem.dispose();
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.6;
-    this.sun.shadow.radius = 4;
+    this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target, this.hemi, this.content);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -120,8 +139,8 @@ export class World {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    // Seuil élevé : seules les sources très lumineuses (LED allumées) produisent un halo.
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.45, 2.2);
+    // Léger éclat des reflets les plus vifs ; le halo des LED est un voile teinté (makeHalo).
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.2, 0.3, 1.6);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
@@ -185,9 +204,14 @@ export class World {
     this.buildWires(project);
 
     // Table et cadrage.
-    const b = projectBounds(project);
-    this.center.set(b.x + b.width / 2, 0, b.y + b.height / 2);
-    this.radius = Math.max(250, Math.hypot(b.width, b.height) / 2);
+    this.bounds = project.parts.length
+      ? solidBox(this.content)
+      : new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(400, 40, 300));
+    this.boxes = this.content.children.map(solidBox).filter((b) => !b.isEmpty());
+    if (!this.boxes.length) this.boxes = [this.bounds];
+    const size3 = this.bounds.getSize(new THREE.Vector3());
+    this.bounds.getCenter(this.center).setY(0);
+    this.radius = Math.max(250, Math.hypot(size3.x, size3.z) / 2);
     const size = this.radius * 12;
     this.table = new THREE.Mesh(
       new THREE.PlaneGeometry(size, size),
@@ -213,41 +237,79 @@ export class World {
     this.update(sim);
   }
 
+  /**
+   * Fils et connecteurs. Chaque fil part de sa broche dans l'axe du connecteur,
+   * contourne les composants et enjambe les fils déjà posés (voir wiring3d.ts).
+   */
   private buildWires(project: Project) {
-    const housingMat = new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.55 });
-    const housingGeo = new THREE.BoxGeometry(9, HOUSING_HEIGHT, 9);
-    housingGeo.translate(0, HOUSING_HEIGHT / 2, 0);
-    for (const wire of project.wires) {
-      const route = routeWire(project, wire.from, wire.to, wire.points);
-      if (!route || route.length < 2) continue;
-      const a = route[0];
-      const b = route[route.length - 1];
-      const baseA = this.objects.get(wire.from.part)?.pinBase(wire.from.pin) ?? 0;
-      const baseB = this.objects.get(wire.to.part)?.pinBase(wire.to.pin) ?? 0;
-      const topA = baseA + HOUSING_HEIGHT;
-      const topB = baseB + HOUSING_HEIGHT;
-      const cruise = Math.max(topA, topB) + 16;
-      const pts = [new THREE.Vector3(a.x, topA, a.y), new THREE.Vector3(a.x, topA + 10, a.y)];
-      for (const p of route.slice(1, -1)) pts.push(new THREE.Vector3(p.x, cruise, p.y));
-      pts.push(new THREE.Vector3(b.x, topB + 10, b.y), new THREE.Vector3(b.x, topB, b.y));
-      const clean = pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1]) > 0.5);
-      const curve = new THREE.CatmullRomCurve3(clean, false, 'centripetal');
-      const segments = Math.min(400, Math.max(24, Math.round(curve.getLength() / 5)));
-      const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, segments, 2.3, 10, false),
-        new THREE.MeshStandardMaterial({ color: wireColor(wire.color), roughness: 0.42 }),
-      );
-      tube.castShadow = true;
-      this.content.add(tube);
-      for (const [p, base] of [
-        [a, baseA],
-        [b, baseB],
-      ] as const) {
-        const housing = new THREE.Mesh(housingGeo, housingMat);
-        housing.position.set(p.x, base, p.y);
-        housing.castShadow = true;
+    this.content.updateMatrixWorld(true);
+    const parts = new Map(project.parts.map((p) => [p.id, p]));
+    const obstacles = [...this.objects.values()].map((o) => footprint(o.root));
+    const housingMat = new THREE.MeshStandardMaterial({ color: '#17181a', roughness: 0.5 });
+    const housingGeo = new THREE.BoxGeometry(9, 9, HOUSING_LENGTH);
+    const windowMat = new THREE.MeshStandardMaterial({ color: '#8d9197', metalness: 0.7, roughness: 0.4 });
+    const windowGeo = new THREE.BoxGeometry(3, 0.4, 5);
+    /** Nombre de fils déjà branchés sur chaque broche (un seul connecteur, fils décalés). */
+    const used = new Map<string, number>();
+
+    const plug = (ref: PinRef): WireEnd | undefined => {
+      const obj = this.objects.get(ref.part);
+      const part = parts.get(ref.part);
+      if (!obj || !part || !partModels[part.type]?.pins.some((p) => p.name === ref.pin)) return undefined;
+      const c = obj.connector(ref.pin);
+      const base = obj.root.localToWorld(new THREE.Vector3(c.x, c.y, c.z));
+      const out = new THREE.Vector3(c.out.x, 0, c.out.z).transformDirection(obj.root.matrixWorld);
+      const axis = c.up ? new THREE.Vector3(0, 1, 0) : out;
+      const key = `${ref.part}.${ref.pin}`;
+      const nth = used.get(key) ?? 0;
+      used.set(key, nth + 1);
+      const length = c.bare ? 0 : HOUSING_LENGTH;
+      if (nth === 0 && !c.bare) {
+        const housing = new THREE.Group();
+        const shell = new THREE.Mesh(housingGeo, housingMat);
+        shell.castShadow = shell.receiveShadow = true;
+        // Languette métallique visible dans la fenêtre du connecteur.
+        const latch = new THREE.Mesh(windowGeo, windowMat);
+        latch.position.set(0, 4.5, -3);
+        housing.add(shell, latch);
+        housing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
+        housing.position.copy(base).addScaledVector(axis, length / 2);
         this.content.add(housing);
+        housing.updateMatrixWorld(true);
+        if (!c.up) obstacles.push(footprint(housing));
       }
+      // Fils partageant une broche : départs légèrement écartés.
+      const shift = nth === 0 ? 0 : (nth % 2 ? 1 : -1) * Math.ceil(nth / 2) * 2.6;
+      const at = base
+        .addScaledVector(axis, length - 0.5)
+        .add(new THREE.Vector3(-out.z, 0, out.x).multiplyScalar(shift));
+      return { at: { x: at.x, y: at.y, z: at.z }, out: { x: out.x, z: out.z }, up: c.up };
+    };
+
+    const requests = project.wires.flatMap((wire) => {
+      const from = plug(wire.from);
+      const to = plug(wire.to);
+      if (!from || !to) return [];
+      const via = wire.points?.map((p) => ({ x: p.x, z: p.y }));
+      const span = Math.hypot(from.at.x - to.at.x, from.at.z - to.at.z);
+      return [{ color: wire.color, span, request: { from, to, via } }];
+    });
+    if (!requests.length) return;
+    // Les fils courts d'abord : ils restent directs, les longs les contournent.
+    requests.sort((a, b) => a.span - b.span);
+    const router = new WireRouter(
+      obstacles,
+      requests.flatMap(({ request: q }) => [q.from.at, q.to.at, ...(q.via ?? [])]),
+    );
+    for (const { color, request } of requests) {
+      const path = router.route(request).map((p) => new THREE.Vector3(p.x, p.y, p.z));
+      const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, Math.min(500, path.length * 2), WIRE_RADIUS, 10, false),
+        new THREE.MeshStandardMaterial({ color: wireColor(color), roughness: 0.45 }),
+      );
+      tube.castShadow = tube.receiveShadow = true;
+      this.content.add(tube);
     }
   }
 
@@ -269,17 +331,41 @@ export class World {
     }
   }
 
-  /** Place la caméra : vue 3/4, de dessus ou de face. */
+  /** Place la caméra (3/4, dessus ou face) en cadrant tout le montage, fils compris. */
   view(preset: CameraPreset) {
-    const dist = (this.radius / Math.tan((this.camera.fov * Math.PI) / 360)) * 1.0;
     const dir =
       preset === 'top'
         ? new THREE.Vector3(0, 1, 0.001)
         : preset === 'front'
           ? new THREE.Vector3(0, 0.35, 1)
           : new THREE.Vector3(-0.35, 1, 0.85);
-    this.camera.position.copy(this.center).add(dir.normalize().multiplyScalar(dist));
-    this.controls.target.copy(this.center);
+    dir.normalize();
+    const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+    const up = dir.clone().cross(right);
+    // Coins de chaque objet plutôt que de l'ensemble : cadrage au plus juste.
+    const corners = this.boxes.flatMap(({ min, max }) =>
+      [min.x, max.x].flatMap((x) =>
+        [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z))),
+      ),
+    );
+    const tanV = Math.tan((this.camera.fov * Math.PI) / 360) * 0.88; // marge autour du montage
+    const tanH = tanV * this.camera.aspect;
+    const target = this.bounds.getCenter(new THREE.Vector3());
+    let dist = 1;
+    // Recentre la projection (la perspective grossit l'avant), puis ajuste la distance.
+    for (let i = 0; i < 6; i++) {
+      const pts = corners.map((c) => {
+        const v = c.clone().sub(target);
+        return { x: v.dot(right), y: v.dot(up), z: v.dot(dir) };
+      });
+      dist = Math.max(...pts.map((p) => Math.max(Math.abs(p.x) / tanH, Math.abs(p.y) / tanV) + p.z));
+      const sx = pts.map((p) => p.x / (dist - p.z));
+      const sy = pts.map((p) => p.y / (dist - p.z));
+      target.addScaledVector(right, ((Math.min(...sx) + Math.max(...sx)) / 2) * dist);
+      target.addScaledVector(up, ((Math.min(...sy) + Math.max(...sy)) / 2) * dist);
+    }
+    this.camera.position.copy(target).addScaledVector(dir, Math.max(dist, 260));
+    this.controls.target.copy(target);
     this.controls.update();
   }
 
@@ -371,6 +457,10 @@ export class World {
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    for (const o of this.objects.values()) o.tick?.(dt);
     this.controls.update();
     this.composer.render();
   };

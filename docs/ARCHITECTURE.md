@@ -126,17 +126,16 @@ molette), soit par le panneau « Contrôles » de l'inspecteur.
   - `partTexture.ts` rend la vue SVG de chaque composant (la même qu'en 2D) dans un canvas ;
     redessinée quand l'état de simulation change, elle sert de texture (écrans, LED, aiguilles
     sont donc à jour en 3D sans code spécifique).
-  - `parts3d.ts` : volume de chaque composant. Générique : la texture découpée selon sa
-    transparence et empilée pour donner une épaisseur, posée à plat (modules) ou debout
-    (composants vus de face). Dédié : LED (avec lumière et halo), LED RVB, résistance, buzzer, servo (palonnier qui suit l'angle), potentiomètre (bouton réglable par glissement vertical pendant la simulation).
-    Volumes complémentaires des modules capteurs : dôme du PIR, capot du MQ-2, puces.
-  - `sensors3d.ts` : capteurs debout (DHT22, DS18B20, photorésistance) en volume, face avant
-    texturée en direct, surélevés sur leurs pattes pour que les fils passent dessous.
-  - `common3d.ts` : briques partagées (matériaux, texture vivante, pattes, étiquettes).
-    Volumes complémentaires (`SPECS`) : blindage de l'ESP32, moteurs, transducteurs, capuchon
-    de bouton (cliquable pendant la simulation).
-  - `world.ts` : scène (table quadrillée, éclairage, ombres, environnement, halo « bloom »),
-    fils en tubes suivant le routage 2D avec connecteurs Dupont, caméra orbitale.
+  - `modules3d.ts` : modules sur circuit imprimé. Plaque extrudée dont le dessus reprend la
+    vue 2D, volumes (`extras` : bloc, écran rétroéclairé, cylindre, dôme, voyant…) et barrette.
+  - `parts3d.ts` : table `MODULES` des modules et composants modélisés à la main (LED,
+    résistance, buzzer, servo, potentiomètre, moteurs, anneau WS2812).
+  - `sensors3d.ts` : capteurs debout (DHT22, DS18B20, photorésistance) sur pattes coudées.
+  - `common3d.ts` : briques partagées (matériaux, texture vivante, pattes, halo, `Connector`).
+  - `wiring3d.ts` : tracé des fils, **calcul pur et testé**. Chaque fil contourne les composants
+    (A* sur une grille), est lissé, puis enjambe les fils déjà posés. Le tracé 3D est donc
+    différent du tracé 2D ; seuls les coudes ajoutés par l'utilisateur sont repris.
+  - `world.ts` : scène (table, éclairage, ombres), connecteurs Dupont, cadrage, interactions.
 
 ## Évolutions prévues de l'architecture
 
