@@ -45,7 +45,7 @@ d'architecture, format…). Format : contexte → décision → conséquences.
   l'ouverture de la vue 3D. Les composants réutilisent leur vue SVG comme texture vivante ;
   seuls quelques composants (LED, résistance, buzzer) ont un modèle 3D dédié.
 - **Conséquences** : tout nouveau composant apparaît en 3D sans travail supplémentaire
-  (plaque à plat par défaut) ; un rendu plus fidèle s'obtient en ajoutant une entrée à `SPECS`
+  (plaque à plat par défaut) ; un rendu plus fidèle s'obtient en ajoutant une entrée à `MODULES`
   dans `parts3d.ts`. La vue 3D est en lecture seule pour le câblage (on édite en 2D).
 
 ## ADR-005 — Composants découpés en modèle pur + vue React
@@ -54,3 +54,12 @@ d'architecture, format…). Format : contexte → décision → conséquences.
   registres vérifiés par un test.
 - **Conséquences** : ajout d'un composant = un dossier + deux lignes de registre ; le moteur
   reste testable sans DOM.
+
+## ADR-007 — Câblage 3D orthogonal, indépendant du plan 2D
+
+- **Contexte** : les fils du plan 2D passent par-dessus les composants ; repris tels quels en
+  3D, ils traversaient les boîtiers.
+- **Décision** : `wiring3d.ts` calcule son propre tracé, en segments droits et angles droits,
+  sans dépendance (A* sur une grille contenant les coordonnées exactes des broches).
+- **Conséquences** : montage lisible quel que soit le plan ; un coude 2D n'est qu'une zone de
+  passage (20 unités), ignorée si elle tombe sur un composant ou contre un connecteur.

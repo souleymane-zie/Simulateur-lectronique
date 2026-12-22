@@ -1,10 +1,11 @@
 /**
  * Tracé des fils de la vue 3D (calcul pur, sans three.js ni DOM).
  *
- * Contrairement au plan 2D, un fil ne peut pas traverser un composant : chaque
- * fil cherche son chemin sur la table (A* sur une grille) en contournant les
- * composants, les connecteurs et, si possible, les autres fils. Il est ensuite
- * lissé, puis drapé : posé sur la table, il enjambe les fils déjà placés.
+ * Câblage orthogonal : chaque fil est une suite de segments droits parallèles
+ * aux axes de la table, reliés par des angles droits. Il cherche son chemin
+ * (A* sur une grille) en contournant les composants et en gardant ses distances
+ * avec les fils parallèles ; quand il en croise un, il l'enjambe par un petit
+ * pont vertical. Seul le rayon de courbure de la gaine adoucit les angles.
  */
 
 export interface Vec3 {
@@ -25,17 +26,19 @@ export interface Obstacle {
 /** Extrémité d'un fil : point de sortie du connecteur et direction de sortie. */
 export interface WireEnd {
   at: Vec3;
-  /** Direction de sortie dans le plan de la table (unitaire). */
+  /** Direction de sortie dans le plan de la table (ramenée à l'axe le plus proche). */
   out: { x: number; z: number };
   /** Vrai si le connecteur est vertical (le fil sort vers le haut). */
   up: boolean;
+  /** Rang du fil sur sa broche : les suivants sortent au-dessus du premier. */
+  level?: number;
 }
 
 export interface WireRequest {
   from: WireEnd;
   to: WireEnd;
   /** Coudes imposés par l'utilisateur dans le plan 2D. */
-  via?: { x: number; z: number }[];
+  via?: P2[];
 }
 
 type P2 = { x: number; z: number };
@@ -44,22 +47,39 @@ export const WIRE_RADIUS = 2.2;
 const CELL = 10;
 /** Distance minimale souhaitée entre un fil et un composant. */
 const CLEAR = 6;
-/** Pas d'échantillonnage du fil lissé. */
-const STEP = 6;
-/** Pente maximale d'un fil qui monte ou descend. */
-const SLOPE = 0.4;
+/** Distance minimale souhaitée entre deux fils parallèles. */
+const SPACING = 7;
+/** Surépaisseur pour enjamber un fil. */
 const HOP = WIRE_RADIUS * 2 + 2;
+/** Écart de hauteur entre deux fils qui partagent une broche. */
+const LEVEL = WIRE_RADIUS * 2 + 0.4;
+/** Rayon de courbure des angles. */
+const BEND = 5;
+/** Distance à laquelle un fil est considéré comme passant par un coude imposé. */
+const VIA = 20;
+/** Coût d'un angle, en longueur de fil équivalente. */
+const TURN = 25;
 
 const DIRS = [
   [1, 0],
-  [1, 1],
   [0, 1],
-  [-1, 1],
   [-1, 0],
-  [-1, -1],
   [0, -1],
-  [1, -1],
 ] as const;
+
+/** Direction (index de `DIRS`) la plus proche d'un vecteur. */
+const dirOf = (v: P2) => (Math.abs(v.x) >= Math.abs(v.z) ? (v.x >= 0 ? 0 : 2) : v.z >= 0 ? 1 : 3);
+
+/** Longueur droite imposée à la sortie du connecteur. */
+const stubLength = (e: WireEnd) => (e.up ? 20 : 12) + (e.level ?? 0) * SPACING;
+
+const along = (e: WireEnd, d: number): P2 => {
+  const [dx, dz] = DIRS[dirOf(e.out)];
+  return { x: e.at.x + dx * d, z: e.at.z + dz * d };
+};
+
+const dist = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.z - b.z);
+const dist3 = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** File de priorité minimale (tas binaire). */
 class Heap {
@@ -109,92 +129,136 @@ class Heap {
 const inside = (o: Obstacle, p: P2, margin: number) =>
   p.x > o.minX - margin && p.x < o.maxX + margin && p.z > o.minZ - margin && p.z < o.maxZ + margin;
 
+/** Rectangle couvert par un segment, élargi de `margin`. */
+const around = (a: P2, b: P2, margin: number): Obstacle => ({
+  minX: Math.min(a.x, b.x) - margin,
+  maxX: Math.max(a.x, b.x) + margin,
+  minZ: Math.min(a.z, b.z) - margin,
+  maxZ: Math.max(a.z, b.z) + margin,
+  top: 0,
+});
+
+/** Graduations d'un axe : pas régulier + coordonnées exactes des broches et des coudes. */
+function ticks(min: number, max: number, exact: number[]): number[] {
+  const all = [...exact];
+  for (let v = min; v <= max; v += CELL) all.push(v);
+  return [...new Set(all.map((v) => Math.round(v * 100) / 100))].sort((a, b) => a - b);
+}
+
 export class WireRouter {
-  private readonly x0: number;
-  private readonly z0: number;
-  private readonly nx: number;
-  private readonly nz: number;
-  /** Surcoût de passage par cellule (composants, fils déjà posés). */
+  private readonly xs: number[];
+  private readonly zs: number[];
+  /** Surcoût de passage par nœud : composants, sorties des autres connecteurs. */
   private readonly cost: Float32Array;
+  /** Fils déjà posés passant par chaque nœud, selon X (0) et selon Z (1). */
+  private readonly busy: [Uint8Array, Uint8Array];
   /** Hauteur des fils déjà posés, sur une grille fine. */
   private readonly laid = new Map<string, number>();
 
   constructor(
     private readonly obstacles: Obstacle[],
-    points: P2[],
+    requests: WireRequest[],
   ) {
-    const xs = [...obstacles.flatMap((o) => [o.minX, o.maxX]), ...points.map((p) => p.x)];
-    const zs = [...obstacles.flatMap((o) => [o.minZ, o.maxZ]), ...points.map((p) => p.z)];
+    const ends = requests.flatMap((r) => [r.from, r.to]);
+    const points = [
+      ...ends.flatMap((e) => [along(e, 0), along(e, stubLength(e))]),
+      ...requests.flatMap((r) => r.via ?? []),
+    ];
+    const px = points.map((p) => p.x);
+    const pz = points.map((p) => p.z);
     const margin = 120;
-    this.x0 = Math.min(...xs) - margin;
-    this.z0 = Math.min(...zs) - margin;
-    this.nx = Math.ceil((Math.max(...xs) + margin - this.x0) / CELL) + 1;
-    this.nz = Math.ceil((Math.max(...zs) + margin - this.z0) / CELL) + 1;
-    this.cost = new Float32Array(this.nx * this.nz);
-    for (let j = 0; j < this.nz; j++)
-      for (let i = 0; i < this.nx; i++) {
-        const p = this.center(i, j);
-        if (obstacles.some((o) => inside(o, p, 0))) this.cost[j * this.nx + i] = 40;
-        else if (obstacles.some((o) => inside(o, p, CLEAR))) this.cost[j * this.nx + i] = 6;
-      }
+    const range = (v: number[]) => [Math.min(...v) - margin, Math.max(...v) + margin] as const;
+    this.xs = ticks(...range([...px, ...obstacles.flatMap((o) => [o.minX, o.maxX])]), px);
+    this.zs = ticks(...range([...pz, ...obstacles.flatMap((o) => [o.minZ, o.maxZ])]), pz);
+    const n = this.xs.length * this.zs.length;
+    this.cost = new Float32Array(n);
+    this.busy = [new Uint8Array(n), new Uint8Array(n)];
+    for (const o of obstacles) {
+      this.eachNode(o, CLEAR, (k) => (this.cost[k] = Math.max(this.cost[k], 6)));
+      this.eachNode(o, 0, (k) => (this.cost[k] = 40));
+    }
+    for (const e of ends) this.reserve(e, 1);
   }
 
-  private center(i: number, j: number): P2 {
-    return { x: this.x0 + i * CELL, z: this.z0 + j * CELL };
+  private eachNode(o: Obstacle, margin: number, visit: (node: number) => void) {
+    const { xs, zs } = this;
+    for (let j = 0; j < zs.length; j++) {
+      if (zs[j] <= o.minZ - margin || zs[j] >= o.maxZ + margin) continue;
+      for (let i = 0; i < xs.length; i++)
+        if (xs[i] > o.minX - margin && xs[i] < o.maxX + margin) visit(j * xs.length + i);
+    }
   }
 
-  private cell(p: P2): [number, number] {
-    const clamp = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.round(v)));
-    return [clamp((p.x - this.x0) / CELL, this.nx), clamp((p.z - this.z0) / CELL, this.nz)];
+  /** Réserve (ou libère) la sortie d'un connecteur : les autres fils passent plus loin. */
+  private reserve(e: WireEnd, sign: 1 | -1) {
+    const { x, z } = e.at;
+    const exit = around({ x, z }, along(e, stubLength(e)), SPACING - 2);
+    // La retombée d'un fil surélevé ne s'enjambe pas : on passe franchement au large.
+    const drop = around(along(e, stubLength(e)), along(e, stubLength(e) + 5), SPACING - 2);
+    this.eachNode(exit, 0, (k) => (this.cost[k] += sign * 30));
+    if (e.up || e.level) this.eachNode(drop, 0, (k) => (this.cost[k] += sign * 30));
   }
 
-  /** Chemin de moindre coût entre deux points (A*, 8 directions, virages pénalisés). */
-  private search(a: P2, b: P2, leave?: P2, arrive?: P2): P2[] {
-    const along = (d: number, v: P2) =>
-      (DIRS[d][0] * v.x + DIRS[d][1] * v.z) / Math.hypot(DIRS[d][0], DIRS[d][1]);
-    const { nx, nz } = this;
-    const [ai, aj] = this.cell(a);
-    const [bi, bj] = this.cell(b);
-    const n = nx * nz * 8;
+  /** Indices du nœud le plus proche d'un point. */
+  private node(p: P2): [number, number] {
+    const nearest = (ticks: number[], v: number) => {
+      let best = 0;
+      for (let i = 1; i < ticks.length; i++) if (Math.abs(ticks[i] - v) < Math.abs(ticks[best] - v)) best = i;
+      return best;
+    };
+    return [nearest(this.xs, p.x), nearest(this.zs, p.z)];
+  }
+
+  /**
+   * Chemin orthogonal de moindre coût entre deux points (A*, angles pénalisés),
+   * en passant à moins de `VIA` de chaque coude imposé, dans l'ordre.
+   * `leave` : direction de départ, que le fil ne peut pas prendre à rebours ;
+   * `avoid` : direction d'arrivée interdite (retour dans le connecteur).
+   */
+  private search(a: P2, b: P2, leave: number, avoid: number, via: P2[]): P2[] {
+    const { xs, zs, cost, busy } = this;
+    const nx = xs.length;
+    const [ai, aj] = this.node(a);
+    const [bi, bj] = this.node(b);
+    // État : nœud × direction, répété pour chaque nombre de coudes déjà franchis.
+    const layer = nx * zs.length * 4;
+    const n = layer * (via.length + 1);
     const best = new Float32Array(n).fill(Infinity);
     const prev = new Int32Array(n).fill(-1);
-    const heap = new Heap();
-    const h = (i: number, j: number) => {
-      const dx = Math.abs(i - bi);
-      const dz = Math.abs(j - bj);
-      return Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
-    };
-    for (let d = 0; d < 8; d++) {
-      const s = (aj * nx + ai) * 8 + d;
-      const align = leave ? along(d, leave) : 1;
-      if (align < -0.1) continue; // jamais de demi-tour à la sortie du connecteur
-      best[s] = (1 - align) * 3;
-      heap.push(best[s] + h(ai, aj), s);
-    }
-    let end = -1;
     const closed = new Uint8Array(n);
+    const heap = new Heap();
+    const h = (i: number, j: number) => Math.abs(xs[i] - xs[bi]) + Math.abs(zs[j] - zs[bj]);
+    const start = (aj * nx + ai) * 4 + leave;
+    best[start] = 0;
+    heap.push(h(ai, aj), start);
+    let end = -1;
     while (heap.size) {
       const s = heap.pop();
       if (closed[s]) continue;
       closed[s] = 1;
-      const c = s >> 3;
-      const d = s & 7;
+      const passed = Math.floor(s / layer);
+      const c = (s % layer) >> 2;
+      const d = s & 3;
       const i = c % nx;
       const j = (c - i) / nx;
-      // Arrivée : de face ou de côté, jamais en revenant par l'arrière du connecteur.
-      if (i === bi && j === bj && (!arrive || along(d, arrive) < 0.1)) {
+      if (i === bi && j === bj && d !== avoid && passed === via.length) {
         end = s;
         break;
       }
-      for (const turn of [0, 1, -1, 2, -2]) {
-        const nd = (d + turn + 8) % 8;
+      for (const turn of [0, 1, 3]) {
+        const nd = (d + turn) % 4;
         const ni = i + DIRS[nd][0];
         const nj = j + DIRS[nd][1];
-        if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
+        if (ni < 0 || nj < 0 || ni >= nx || nj >= zs.length) continue;
         const nc = nj * nx + ni;
-        const step = nd % 2 ? 1.414 : 1;
-        const g = best[s] + step * (1 + this.cost[nc]) + turn * turn * 0.9;
-        const ns = nc * 8 + nd;
+        const length = Math.abs(xs[ni] - xs[i]) + Math.abs(zs[nj] - zs[j]);
+        // Longer un fil coûte cher (ils se superposeraient) ; le croiser, un peu.
+        const beside = busy[nd % 2][nc] * 8;
+        const across = busy[1 - (nd % 2)][nc] * 1.5;
+        const g = best[s] + length * (1 + cost[nc] + beside + across) + (turn ? TURN : 0);
+        const next = via[passed];
+        const reached = next && dist(next, { x: xs[ni], z: zs[nj] }) <= VIA;
+        const ns = (passed + (reached ? 1 : 0)) * layer + nc * 4 + nd;
         if (g < best[ns]) {
           best[ns] = g;
           prev[ns] = s;
@@ -202,53 +266,50 @@ export class WireRouter {
         }
       }
     }
-    const cells: P2[] = [];
+    const path: P2[] = [];
     for (let s = end; s >= 0; s = prev[s]) {
-      const c = s >> 3;
-      const i = c % nx;
-      cells.push(this.center(i, (c - i) / nx));
+      const c = (s % layer) >> 2;
+      path.push({ x: xs[c % nx], z: zs[(c - (c % nx)) / nx] });
     }
-    cells.reverse();
-    // Les extrémités exactes remplacent les centres de cellule.
-    return [a, ...cells.slice(1, -1), b];
+    return path.reverse();
   }
 
   /** Trace un fil et le mémorise pour que les suivants l'évitent ou l'enjambent. */
-  route({ from, to, via = [] }: WireRequest): Vec3[] {
-    // Connecteurs presque bout à bout : une simple courbe, pas de détour.
-    const gap = dist(from.at, to.at);
-    if (gap < 36 && !via.length) return this.lay(shortcut(from, to, gap), from, to);
-    const stub = (e: WireEnd): P2 => {
-      const d = e.up ? 20 : 17;
-      return { x: e.at.x + e.out.x * d, z: e.at.z + e.out.z * d };
-    };
-    const a = stub(from);
-    const b = stub(to);
-    const stops = [a, ...via, b];
-    const plan: P2[] = [{ x: from.at.x, z: from.at.z }];
-    for (let k = 1; k < stops.length; k++) {
-      const leg = this.search(
-        stops[k - 1],
-        stops[k],
-        k === 1 ? from.out : undefined,
-        k === stops.length - 1 ? to.out : undefined,
-      );
-      plan.push(...(k === 1 ? leg : leg.slice(1)));
-    }
-    plan.push({ x: to.at.x, z: to.at.z });
-    for (const p of plan) {
-      const [i, j] = this.cell(p);
-      this.cost[j * this.nx + i] += 1.5;
-    }
+  route(request: WireRequest): Vec3[] {
+    const { from, to } = request;
+    this.reserve(from, -1);
+    this.reserve(to, -1);
+    const plan = corners(this.plan(request));
+    this.reserve(from, 1);
+    this.reserve(to, 1);
 
-    const flat = soften(resample(smooth(simplify(plan), 3), STEP), 40, this.obstacles);
-    return this.lay(flat, from, to);
+    for (let k = 1; k < plan.length; k++) {
+      const [a, b] = [plan[k - 1], plan[k]];
+      const axis = Math.abs(b.x - a.x) > Math.abs(b.z - a.z) ? 0 : 1;
+      this.eachNode(around(a, b, SPACING), 0, (c) => (this.busy[axis][c] = 1));
+    }
+    const path = resample(bend(this.raise(plan, from, to)), 3);
+    for (const p of path) this.stamp(p);
+    return path;
   }
 
-  private lay(flat: P2[], from: WireEnd, to: WireEnd): Vec3[] {
-    const path = this.drape(flat, from, to);
-    for (const p of resample3(path, 3)) this.stamp(p);
-    return path;
+  /** Tracé au sol, d'un connecteur à l'autre. */
+  private plan({ from, to, via = [] }: WireRequest): P2[] {
+    const [a, b] = [along(from, 0), along(to, 0)];
+    const [df, dt] = [dirOf(from.out), dirOf(to.out)];
+    const [dx, dz] = DIRS[df];
+    const ahead = (b.x - a.x) * dx + (b.z - a.z) * dz;
+    // Connecteurs face à face et trop proches pour leurs deux sorties : simple décalage.
+    if (!via.length && (df + 2) % 4 === dt && ahead > 0 && ahead < stubLength(from) + stubLength(to)) {
+      const mid = along(from, ahead / 2);
+      return [a, mid, dx ? { x: mid.x, z: b.z } : { x: b.x, z: mid.z }, b];
+    }
+    const [start, end] = [along(from, stubLength(from)), along(to, stubLength(to))];
+    // Un coude collé à un connecteur ou à un composant n'a pas de sens en volume.
+    const free = via.filter(
+      (p) => dist(p, a) > 50 && dist(p, b) > 50 && !this.obstacles.some((o) => inside(o, p, CLEAR)),
+    );
+    return [a, ...this.search(start, end, df, dt, free), b];
   }
 
   private stamp(p: Vec3) {
@@ -259,143 +320,117 @@ export class WireRouter {
       }
   }
 
-  /** Donne sa hauteur au fil : sur la table, par-dessus ce qu'il croise. */
-  private drape(flat: P2[], from: WireEnd, to: WireEnd): Vec3[] {
-    const n = flat.length;
+  /** Donne sa hauteur au fil : posé sur la table, en pont par-dessus ce qu'il croise. */
+  private raise(plan: P2[], from: WireEnd, to: WireEnd): Vec3[] {
+    const flat = resample(
+      plan.map((p) => ({ ...p, y: 0 })),
+      2,
+    );
     const s = [0];
-    for (let i = 1; i < n; i++) s.push(s[i - 1] + dist(flat[i - 1], flat[i]));
-    const total = s[n - 1];
-    const startY = from.at.y + (from.up ? 7 : 0);
-    const endY = to.at.y + (to.up ? 7 : 0);
+    for (let i = 1; i < flat.length; i++) s.push(s[i - 1] + dist(flat[i - 1], flat[i]));
+    const total = s[s.length - 1];
+
+    /** Hauteur tenue sur toute la sortie du connecteur, s'il est surélevé. */
+    const held = (e: WireEnd) => {
+      const y = e.at.y + (e.up ? 6 : 0) + (e.level ?? 0) * LEVEL;
+      return y > WIRE_RADIUS + 5 ? y : 0;
+    };
+    const [startY, endY] = [held(from), held(to)];
+    const startLength = Math.min(stubLength(from), total / 2);
+    const endLength = Math.min(stubLength(to), total / 2);
     const need = flat.map((p, i) => {
+      const [before, after] = [s[i], total - s[i]];
       let y = WIRE_RADIUS;
+      if (before <= startLength) y = Math.max(y, startY);
+      if (after <= endLength) y = Math.max(y, endY);
+      if (before < 6 || after < 6) return y;
       const wire = this.laid.get(`${Math.round(p.x / 4)},${Math.round(p.z / 4)}`);
       if (wire !== undefined) y = Math.max(y, wire + HOP);
       // Au ras de ses propres connecteurs, le fil ignore les encombrements.
-      if (s[i] > 14 && total - s[i] > 14)
+      if (before > startLength + 2 && after > endLength + 2)
         for (const o of this.obstacles) if (inside(o, p, WIRE_RADIUS)) y = Math.max(y, o.top + HOP);
       return y;
     });
-    need[0] = Math.max(need[0], startY);
-    need[n - 1] = Math.max(need[n - 1], endY);
-    let y = need.map((_, i) => {
-      let v = 0;
-      for (let k = 0; k < n; k++) v = Math.max(v, need[k] - SLOPE * Math.abs(s[i] - s[k]));
-      return v;
+    // Élargit les ponts, et réunit ceux qui se suivent de trop près.
+    const window = (v: number[], reach: number, pick: (...n: number[]) => number) =>
+      v.map((_, i) => pick(...v.slice(Math.max(0, i - reach), i + reach + 1)));
+    const y = window(window(need, 5, Math.max), 3, Math.min);
+
+    // Raccord aux connecteurs : pente douce si l'écart est faible, marche sinon.
+    const join = (i: number, away: number, e: WireEnd) => {
+      if (e.up) return;
+      if (Math.abs(y[i] - e.at.y) < 4) {
+        if (away < 8) y[i] = e.at.y + ((y[i] - e.at.y) * away) / 8;
+      } else if (away < 4) y[i] = e.at.y;
+    };
+    for (let i = 0; i < y.length; i++) {
+      join(i, s[i], from);
+      join(i, total - s[i], to);
+    }
+    const out: Vec3[] = from.up ? [{ ...from.at }] : [];
+    flat.forEach((p, i) => {
+      const last = y[i - 1] ?? y[i];
+      if (Math.abs(y[i] - last) > 2) out.push({ x: p.x, y: last, z: p.z });
+      out.push({ x: p.x, y: y[i], z: p.z });
     });
-    // Au départ d'un connecteur le fil part de sa hauteur, sans saut brusque.
-    const limit = (v: number, i: number) => Math.min(v, startY + 1.5 * s[i], endY + 1.5 * (total - s[i]));
-    y = y.map(limit);
-    y = y.map((v, i) => (i === 0 || i === n - 1 ? v : (y[i - 1] + 2 * v + y[i + 1]) / 4));
-    const pts = flat.map((p, i) => ({ x: p.x, y: y[i], z: p.z }));
-    if (from.up) pts.unshift({ ...from.at });
-    if (to.up) pts.push({ ...to.at });
-    return pts;
+    if (to.up) out.push({ ...to.at });
+    return out;
   }
 }
 
-const dist = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.z - b.z);
-
-/** Courbe d'Hermite entre deux extrémités proches, dans l'axe des connecteurs. */
-function shortcut(from: WireEnd, to: WireEnd, gap: number): P2[] {
-  const n = 8;
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const t = i / n;
-    const [t2, t3] = [t * t, t * t * t];
-    const a = 2 * t3 - 3 * t2 + 1;
-    const b = 1 - a;
-    const u = (t3 - 2 * t2 + t) * gap;
-    const v = (t2 - t3) * gap;
-    return {
-      x: a * from.at.x + b * to.at.x + u * from.out.x + v * to.out.x,
-      z: a * from.at.z + b * to.at.z + u * from.out.z + v * to.out.z,
-    };
-  });
-}
+/** Ne garde que les extrémités et les angles d'un tracé au sol. */
+const corners = (pts: P2[]): P2[] => straighten(pts.map((p) => ({ ...p, y: 0 })));
 
 /** Retire les points confondus ou alignés. */
-function simplify(pts: P2[]): P2[] {
-  const out: P2[] = [];
+function straighten(pts: Vec3[]): Vec3[] {
+  const out: Vec3[] = [];
   for (const p of pts) {
-    if (out.length && dist(out[out.length - 1], p) < 0.5) continue;
-    while (out.length >= 2) {
-      const a = out[out.length - 2];
-      const b = out[out.length - 1];
-      const cross = (b.x - a.x) * (p.z - b.z) - (b.z - a.z) * (p.x - b.x);
-      const dot = (b.x - a.x) * (p.x - b.x) + (b.z - a.z) * (p.z - b.z);
-      if (Math.abs(cross) > 0.01 || dot < 0) break;
-      out.pop();
-    }
+    if (out.length && dist3(out[out.length - 1], p) < 0.01) continue;
+    if (out.length >= 2 && cosine(out[out.length - 2], out[out.length - 1], p) > 0.99999) out.pop();
     out.push(p);
   }
   return out;
 }
 
-/** Arrondit les angles (Chaikin), sans jamais déborder du tracé d'origine. */
-function smooth(pts: P2[], iterations: number): P2[] {
-  let cur = pts;
-  for (let k = 0; k < iterations; k++) {
-    const next = [cur[0]];
-    for (let i = 0; i < cur.length - 1; i++) {
-      const a = cur[i];
-      const b = cur[i + 1];
-      next.push(
-        { x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 },
-        { x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 },
-      );
-    }
-    next.push(cur[cur.length - 1]);
-    cur = next;
-  }
-  return cur;
+/** Cosinus de l'angle de déviation en `b`. */
+function cosine(a: Vec3, b: Vec3, c: Vec3): number {
+  const dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) + (b.z - a.z) * (c.z - b.z);
+  return dot / (dist3(a, b) * dist3(b, c));
 }
 
-/** Assouplit les virages (diffusion) ; les extrémités restent dans l'axe du connecteur. */
-function soften(pts: P2[], iterations: number, obstacles: Obstacle[]): P2[] {
-  let cur = pts;
-  for (let it = 0; it < iterations; it++)
-    cur = cur.map((p, i) => {
-      // Lissage progressif : presque nul au connecteur, complet à une dizaine de points.
-      const rank = Math.min(i, cur.length - 1 - i);
-      if (rank < 2 || it >= (rank - 1) * 3) return p;
-      const [a, b] = [cur[i - 1], cur[i + 1]];
-      const q = { x: (a.x + 2 * p.x + b.x) / 4, z: (a.z + 2 * p.z + b.z) / 4 };
-      // Ne coupe pas le virage à travers un composant.
-      return obstacles.some((o) => inside(o, q, CLEAR / 2) && !inside(o, p, CLEAR / 2)) ? p : q;
-    });
-  return cur;
-}
+const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+  z: a.z + (b.z - a.z) * t,
+});
 
-function resample3(pts: Vec3[], step: number): Vec3[] {
+/** Donne aux angles droits le petit rayon de courbure d'une gaine. */
+function bend(raw: Vec3[]): Vec3[] {
+  const pts = straighten(raw);
   const out = [pts[0]];
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / step));
-    for (let k = 1; k <= n; k++) {
-      const t = k / n;
-      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    if (cosine(a, b, c) > 0.8) {
+      out.push(b);
+      continue;
     }
+    const r = Math.min(BEND, dist3(a, b) / 2, dist3(b, c) / 2);
+    const p = lerp(b, a, r / dist3(a, b));
+    const q = lerp(b, c, r / dist3(b, c));
+    for (let k = 0; k <= 5; k++) out.push(lerp(lerp(p, b, k / 5), lerp(b, q, k / 5), k / 5));
   }
+  out.push(pts[pts.length - 1]);
   return out;
 }
 
-/** Points régulièrement espacés le long du tracé (extrémités conservées). */
-function resample(pts: P2[], step: number): P2[] {
-  const s = [0];
-  for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + dist(pts[i - 1], pts[i]));
-  const total = s[s.length - 1];
-  const n = Math.max(2, Math.round(total / step));
-  const out: P2[] = [];
-  let k = 0;
-  for (let i = 0; i <= n; i++) {
-    const at = (total * i) / n;
-    while (k < pts.length - 2 && s[k + 1] < at) k++;
-    const t = s[k + 1] > s[k] ? (at - s[k]) / (s[k + 1] - s[k]) : 0;
-    out.push({
-      x: pts[k].x + (pts[k + 1].x - pts[k].x) * t,
-      z: pts[k].z + (pts[k + 1].z - pts[k].z) * t,
-    });
+/** Ajoute des points pour que deux voisins ne soient jamais à plus de `step`. */
+function resample(pts: Vec3[], step: number): Vec3[] {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const length = dist3(pts[i - 1], pts[i]);
+    if (length < 0.01) continue;
+    const n = Math.ceil(length / step);
+    for (let k = 1; k <= n; k++) out.push(lerp(pts[i - 1], pts[i], k / n));
   }
   return out;
 }

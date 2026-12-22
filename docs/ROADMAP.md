@@ -45,12 +45,13 @@ sauf mention contraire : plusieurs agents peuvent travailler en parallèle.
       responsive (tablette).
 - [x] **E10 (L) Vue 3D réaliste** (three.js, chargée à la demande) : composants texturés par
       leur vue SVG en direct, LED lumineuses, fils et connecteurs Dupont, ombres.
-- [~] **E11 (M) Vue 3D : modèles dédiés** dans `editor/scene3d/parts3d.ts` (`MODULES`) — fait :
-  servo (palonnier animé), potentiomètre (bouton réglable à la souris), relais (boîtier,
-  bornier, voyant), capteurs (`sensors3d.ts` : DHT22, DS18B20 TO-92, photorésistance
-  surélevés sur leurs pattes ; dôme de Fresnel du PIR qui rougit à la détection, MQ-2 avec
-  capot grillagé et voyants, puces des BMP280 / MPU6050 / sonde de sol) ; écrans en relief rétroéclairés, moteurs et anneau WS2812 en volume, fils qui contournent les
-  composants (`wiring3d.ts`) ; reste : étiquettes de valeurs (température, distance) au-dessus des capteurs.
+- [x] **E11 (M) Vue 3D : modèles dédiés** dans `editor/scene3d/parts3d.ts` (`MODULES`) — fait :
+      servo (palonnier animé), potentiomètre (bouton réglable à la souris), relais (boîtier,
+      bornier, voyant), capteurs (`sensors3d.ts` : DHT22, DS18B20 TO-92, photorésistance
+      surélevés sur leurs pattes ; dôme de Fresnel du PIR qui rougit à la détection, MQ-2 avec
+      capot grillagé et voyants, puces des BMP280 / MPU6050 / sonde de sol) ; écrans en relief rétroéclairés, moteurs et anneau WS2812 en volume, fils qui contournent les
+      composants (`wiring3d.ts`), étiquettes de valeurs
+      au-dessus des capteurs pendant la simulation (`sensorLabel.ts`).
 
 ## Lot 2 — Composants
 

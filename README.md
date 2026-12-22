@@ -39,7 +39,7 @@ déployé en production, et chaque pull request obtient une URL de prévisualisa
 - **Vue 3D réaliste** (bouton **2D / 3D**) : le montage sur une table d'atelier, LED qui
   éclairent, écrans animés, capteurs, servo, potentiomètre et relais modélisés en volume,
   fils Dupont, ombres ; rotation et zoom à la souris, clic sur un
-  composant pour afficher ses contrôles.
+  composant pour afficher ses contrôles, valeurs affichées au-dessus des capteurs.
 - **Mode clair / sombre** (bouton ☀️/🌙), mémorisé dans le navigateur.
 - **Sauvegarde automatique**, import / export JSON.
 

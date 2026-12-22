@@ -12,6 +12,7 @@ import { wireColor } from '../wireColors';
 import type { ViewInput } from './partTexture';
 import { disposeTree, HOUSING_LENGTH, type PartObject } from './common3d';
 import { buildPart } from './parts3d';
+import { sensorLabel, type SensorLabel } from './sensorLabel';
 import { WIRE_RADIUS, WireRouter, type Obstacle, type WireEnd } from './wiring3d';
 
 /** Ce que la vue 3D lit de l'éditeur à chaque instantané de simulation. */
@@ -101,6 +102,9 @@ export class World {
   private bounds = new THREE.Box3();
   /** Boîtes englobantes des composants et connecteurs (cadrage). */
   private boxes: THREE.Box3[] = [];
+  /** Étiquettes HTML des valeurs des capteurs, replacées à chaque image. */
+  private readonly labelLayer = document.createElement('div');
+  private labels = new Map<string, { el: HTMLElement; anchor: THREE.Vector3 }>();
   private lastFrame = 0;
 
   constructor(
@@ -117,7 +121,9 @@ export class World {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
-    container.appendChild(this.renderer.domElement);
+    // Avant les boutons de vue dans le DOM : ceux-ci restent au-dessus des étiquettes.
+    this.labelLayer.className = 'scene3d-labels';
+    container.prepend(this.renderer.domElement, this.labelLayer);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -190,6 +196,8 @@ export class World {
     this.sim = sim;
     for (const obj of this.objects.values()) obj.dispose();
     this.objects.clear();
+    this.labels.clear();
+    this.labelLayer.replaceChildren();
     disposeTree(this.content);
     this.content.clear();
 
@@ -249,7 +257,7 @@ export class World {
     const housingGeo = new THREE.BoxGeometry(9, 9, HOUSING_LENGTH);
     const windowMat = new THREE.MeshStandardMaterial({ color: '#8d9197', metalness: 0.7, roughness: 0.4 });
     const windowGeo = new THREE.BoxGeometry(3, 0.4, 5);
-    /** Nombre de fils déjà branchés sur chaque broche (un seul connecteur, fils décalés). */
+    /** Nombre de fils déjà branchés sur chaque broche (un seul connecteur, fils superposés). */
     const used = new Map<string, number>();
 
     const plug = (ref: PinRef): WireEnd | undefined => {
@@ -278,12 +286,8 @@ export class World {
         housing.updateMatrixWorld(true);
         if (!c.up) obstacles.push(footprint(housing));
       }
-      // Fils partageant une broche : départs légèrement écartés.
-      const shift = nth === 0 ? 0 : (nth % 2 ? 1 : -1) * Math.ceil(nth / 2) * 2.6;
-      const at = base
-        .addScaledVector(axis, length - 0.5)
-        .add(new THREE.Vector3(-out.z, 0, out.x).multiplyScalar(shift));
-      return { at: { x: at.x, y: at.y, z: at.z }, out: { x: out.x, z: out.z }, up: c.up };
+      const at = base.addScaledVector(axis, length - 0.5);
+      return { at: { x: at.x, y: at.y, z: at.z }, out: { x: out.x, z: out.z }, up: c.up, level: nth };
     };
 
     const requests = project.wires.flatMap((wire) => {
@@ -299,13 +303,14 @@ export class World {
     requests.sort((a, b) => a.span - b.span);
     const router = new WireRouter(
       obstacles,
-      requests.flatMap(({ request: q }) => [q.from.at, q.to.at, ...(q.via ?? [])]),
+      requests.map((r) => r.request),
     );
     for (const { color, request } of requests) {
       const path = router.route(request).map((p) => new THREE.Vector3(p.x, p.y, p.z));
       const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+      curve.arcLengthDivisions = path.length * 2; // angles nets, même sur un long fil
       const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, Math.min(500, path.length * 2), WIRE_RADIUS, 10, false),
+        new THREE.TubeGeometry(curve, path.length, WIRE_RADIUS, 10, false),
         new THREE.MeshStandardMaterial({ color: wireColor(color), roughness: 0.45 }),
       );
       tube.castShadow = tube.receiveShadow = true;
@@ -328,6 +333,39 @@ export class World {
         running: sim.running,
       };
       obj.update(input);
+      this.updateLabel(part.id, obj, sensorLabel(model, input));
+    }
+  }
+
+  private updateLabel(id: string, obj: PartObject, label: SensorLabel | null) {
+    let entry = this.labels.get(id);
+    if (!label) {
+      if (entry) entry.el.hidden = true;
+      return;
+    }
+    if (!entry) {
+      const box = solidBox(obj.root);
+      const anchor = box.getCenter(new THREE.Vector3()).setY(box.max.y + 18);
+      entry = { el: document.createElement('div'), anchor };
+      this.labelLayer.append(entry.el);
+      this.labels.set(id, entry);
+    }
+    const { el } = entry;
+    el.hidden = false;
+    el.className = `sensor-label ${label.tone}`;
+    if (el.textContent !== label.text) el.textContent = label.text;
+  }
+
+  /** Projette les étiquettes à l'écran, au-dessus de leur capteur. */
+  private placeLabels() {
+    const { clientWidth: w, clientHeight: h } = this.container;
+    for (const { el, anchor } of this.labels.values()) {
+      if (el.hidden) continue;
+      const p = anchor.clone().project(this.camera);
+      el.style.visibility = p.z < 1 ? 'visible' : 'hidden';
+      const x = (((p.x + 1) / 2) * w).toFixed(1);
+      const y = (((1 - p.y) / 2) * h).toFixed(1);
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     }
   }
 
@@ -348,8 +386,11 @@ export class World {
         [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z))),
       ),
     );
-    const tanV = Math.tan((this.camera.fov * Math.PI) / 360) * 0.88; // marge autour du montage
-    const tanH = tanV * this.camera.aspect;
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    // Bandeau d'aide en bas de la vue : le montage est cadré dans l'espace restant.
+    const footer = Math.min(0.3, 56 / Math.max(1, this.container.clientHeight));
+    const tanV = tan * 0.9 * (1 - footer);
+    const tanH = tan * 0.88 * this.camera.aspect;
     const target = this.bounds.getCenter(new THREE.Vector3());
     let dist = 1;
     // Recentre la projection (la perspective grossit l'avant), puis ajuste la distance.
@@ -364,7 +405,9 @@ export class World {
       target.addScaledVector(right, ((Math.min(...sx) + Math.max(...sx)) / 2) * dist);
       target.addScaledVector(up, ((Math.min(...sy) + Math.max(...sy)) / 2) * dist);
     }
-    this.camera.position.copy(target).addScaledVector(dir, Math.max(dist, 260));
+    dist = Math.max(dist, 260);
+    target.addScaledVector(up, -footer * tan * dist);
+    this.camera.position.copy(target).addScaledVector(dir, dist);
     this.controls.target.copy(target);
     this.controls.update();
   }
@@ -463,6 +506,7 @@ export class World {
     for (const o of this.objects.values()) o.tick?.(dt);
     this.controls.update();
     this.composer.render();
+    this.placeLabels();
   };
 
   dispose() {
@@ -478,5 +522,6 @@ export class World {
     this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.labelLayer.remove();
   }
 }

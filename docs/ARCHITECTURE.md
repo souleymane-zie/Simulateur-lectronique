@@ -132,9 +132,12 @@ molette), soit par le panneau « Contrôles » de l'inspecteur.
     résistance, buzzer, servo, potentiomètre, moteurs, anneau WS2812).
   - `sensors3d.ts` : capteurs debout (DHT22, DS18B20, photorésistance) sur pattes coudées.
   - `common3d.ts` : briques partagées (matériaux, texture vivante, pattes, halo, `Connector`).
-  - `wiring3d.ts` : tracé des fils, **calcul pur et testé**. Chaque fil contourne les composants
-    (A* sur une grille), est lissé, puis enjambe les fils déjà posés. Le tracé 3D est donc
-    différent du tracé 2D ; seuls les coudes ajoutés par l'utilisateur sont repris.
+  - `wiring3d.ts` : tracé des fils, **calcul pur et testé**. Câblage orthogonal : segments
+    parallèles aux axes et angles droits, trouvés par un A* qui contourne les composants et
+    écarte les fils parallèles ; un croisement se fait par un petit pont vertical. Le tracé 3D
+    est indépendant du tracé 2D ; il passe au voisinage des coudes ajoutés par l'utilisateur.
+  - `sensorLabel.ts` : texte des étiquettes affichées au-dessus des capteurs (généré depuis
+    `inputsSchema`) ; `world.ts` les place en HTML par-dessus la scène.
   - `world.ts` : scène (table, éclairage, ombres), connecteurs Dupont, cadrage, interactions.
 
 ## Évolutions prévues de l'architecture
